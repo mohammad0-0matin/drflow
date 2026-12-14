@@ -1,0 +1,63 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 210 25% 98%;
+    --foreground: 215 28% 12%;
+    --card: 0 0% 100%;
+    --card-foreground: 215 28% 12%;
+    --primary: 173 80% 32%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 185 24% 93%;
+    --secondary-foreground: 185 45% 20%;
+    --muted: 210 20% 94%;
+    --muted-foreground: 215 16% 44%;
+    --accent: 173 40% 92%;
+    --accent-foreground: 173 75% 24%;
+    --destructive: 0 72% 51%;
+    --destructive-foreground: 0 0% 100%;
+    --success: 152 69% 31%;
+    --success-foreground: 0 0% 100%;
+    --warning: 38 92% 45%;
+    --warning-foreground: 0 0% 100%;
+    --border: 214 20% 88%;
+    --input: 214 20% 84%;
+    --ring: 173 80% 32%;
+    --radius: 0.75rem;
+  }
+
+  .dark {
+    --background: 220 26% 8%;
+    --foreground: 210 20% 96%;
+    --card: 220 24% 12%;
+    --card-foreground: 210 20% 96%;
+    --primary: 172 68% 44%;
+    --primary-foreground: 220 28% 8%;
+    --secondary: 217 22% 18%;
+    --secondary-foreground: 210 20% 92%;
+    --muted: 217 20% 17%;
+    --muted-foreground: 215 16% 65%;
+    --accent: 173 35% 18%;
+    --accent-foreground: 172 70% 72%;
+    --destructive: 0 68% 55%;
+    --destructive-foreground: 0 0% 100%;
+    --success: 152 60% 42%;
+    --success-foreground: 220 28% 8%;
+    --warning: 38 90% 52%;
+    --warning-foreground: 220 28% 8%;
+    --border: 217 20% 22%;
+    --input: 217 20% 26%;
+    --ring: 172 68% 44%;
+  }
+
+  * {
+    @apply border-border;
+  }
+
+  body {
+    font-family: "Vazirmatn", ui-sans-serif, system-ui, -apple-system, sans-serif;
+    @apply bg-background text-foreground;
+  }
+}

@@ -1,0 +1,41 @@
+"""Root URL configuration for retention-engine-service."""
+
+from django.contrib import admin
+from django.urls import include, path
+from rest_framework.routers import DefaultRouter
+
+from apps.core.views import ActivityLogViewSet, HealthCheckView
+from apps.retention.views import (
+    FollowUpScheduleViewSet,
+    PatientViewSet,
+    PublicFollowUpConfirmView,
+    PublicFollowUpDetailView,
+    ROIAnalyticsView,
+    RegisterVisitView,
+    RetentionRuleViewSet,
+)
+
+router = DefaultRouter()
+router.register(r"patients", PatientViewSet, basename="patient")
+router.register(r"retention-rules", RetentionRuleViewSet, basename="retention-rule")
+router.register(r"schedules", FollowUpScheduleViewSet, basename="followup-schedule")
+router.register(r"activity-logs", ActivityLogViewSet, basename="activity-log")
+
+urlpatterns = [
+    path("admin/", admin.site.urls),
+    path("health/", HealthCheckView.as_view(), name="health-root"),
+    path("api/health/", HealthCheckView.as_view(), name="health-api"),
+    path("api/visits/", RegisterVisitView.as_view(), name="register-visit"),
+    path("api/analytics/roi/", ROIAnalyticsView.as_view(), name="analytics-roi"),
+    path(
+        "api/public/followups/<str:token_code>/",
+        PublicFollowUpDetailView.as_view(),
+        name="public-followup-detail",
+    ),
+    path(
+        "api/public/followups/<str:token_code>/confirm/",
+        PublicFollowUpConfirmView.as_view(),
+        name="public-followup-confirm",
+    ),
+    path("api/", include(router.urls)),
+]

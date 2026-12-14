@@ -1,0 +1,41 @@
+# === Environment & Secrets ===
+.env
+.env.*
+!.env.example
+
+# === Python & Virtual Environments ===
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.sqlite3
+*.db
+staticfiles/
+
+# === Frontend & Node ===
+node_modules/
+frontend/node_modules/
+frontend/dist/
+dist/
+.vite/
+*.tsbuildinfo
+coverage/
+
+# === Logs & Temporary Files ===
+*.log
+*.jsonl
+logs/
+seed_demo.py
+
+# === OS & Editors ===
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+.idea/
+.vscode/

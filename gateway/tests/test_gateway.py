@@ -1,0 +1,244 @@
+"""Unit and integration tests for DrFlow FastAPI Gateway."""
+
+import json
+import uuid
+import httpx
+import jwt
+import pytest
+from fastapi.testclient import TestClient
+
+from app.activity_log import activity_store
+from app.config import settings
+from app.main import app
+
+
+@pytest.fixture()
+def gateway_client():
+    captured_requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured_requests.append(request)
+        if request.url.path == "/api/health/":
+            return httpx.Response(
+                200,
+                json={"status": "ok", "service": request.url.host, "database": "ok"},
+            )
+        if request.url.path == "/api/patients/timeout":
+            raise httpx.ReadTimeout("Upstream timed out", request=request)
+        if request.url.host == "notification-service" and request.url.path == "/api/dispatches/down":
+            raise httpx.ConnectError("Connection refused", request=request)
+
+        return httpx.Response(
+            200,
+            json={
+                "upstream_host": request.url.host,
+                "upstream_port": request.url.port,
+                "upstream_path": request.url.path,
+                "query": str(request.url.query),
+                "x_tenant_id": request.headers.get("X-Tenant-ID"),
+                "x_correlation_id": request.headers.get("X-Correlation-ID"),
+                "x_user_id": request.headers.get("X-User-ID"),
+                "x_user_role": request.headers.get("X-User-Role"),
+            },
+        )
+
+    transport = httpx.MockTransport(handler)
+    mock_client = httpx.AsyncClient(transport=transport)
+    app.state.http_client = mock_client
+    app.state.owns_client = False
+    activity_store.clear()
+
+    with TestClient(app) as client:
+        yield client, captured_requests
+
+
+def test_gateway_health(gateway_client):
+    client, _ = gateway_client
+    for path in ("/health/", "/api/health/"):
+        res = client.get(path)
+        assert res.status_code == 200
+        assert res.json() == {"status": "ok", "service": "api-gateway"}
+
+
+def test_services_health_aggregation(gateway_client):
+    client, captured = gateway_client
+    res = client.get("/api/gateway/services-health/")
+    assert res.status_code == 200
+    body = res.json()
+    assert body["status"] == "ok"
+    assert set(body["services"].keys()) == {
+        "tenant-subscription-service",
+        "retention-engine-service",
+        "notification-service",
+    }
+    assert len(captured) == 3
+
+
+def test_routing_to_all_three_microservices(gateway_client):
+    client, captured = gateway_client
+    tenant_id = str(uuid.uuid4())
+    corr_id = str(uuid.uuid4())
+
+    # 1. Tenant & Subscription Service (public create tenant + scoped users/subscriptions)
+    res_tenant = client.post(
+        "/api/tenants/",
+        json={"name": "کلینیک آریا", "slug": "aria"},
+        headers={"X-Correlation-ID": corr_id},
+    )
+    assert res_tenant.status_code == 200
+    assert res_tenant.json()["upstream_host"] == "tenant-subscription-service"
+    assert res_tenant.json()["x_correlation_id"] == corr_id
+    assert res_tenant.headers["X-Gateway-Service"] == "tenant-subscription-service"
+
+    res_sub = client.get(
+        "/api/subscriptions/current/",
+        headers={"X-Tenant-ID": tenant_id},
+    )
+    assert res_sub.status_code == 200
+    assert res_sub.json()["upstream_host"] == "tenant-subscription-service"
+    assert res_sub.json()["x_tenant_id"] == tenant_id
+    # Auto-generated valid UUID correlation ID
+    uuid.UUID(res_sub.headers["X-Correlation-ID"])
+
+    # 2. Retention Engine Service (scoped ROI + public token)
+    res_roi = client.get(
+        "/api/analytics/roi/",
+        headers={"X-Tenant-ID": tenant_id},
+    )
+    assert res_roi.status_code == 200
+    assert res_roi.json()["upstream_host"] == "retention-engine-service"
+
+    res_pub_followup = client.get("/api/public/followups/ABC123/")
+    assert res_pub_followup.status_code == 200
+    assert res_pub_followup.json()["upstream_host"] == "retention-engine-service"
+
+    # 3. Notification Service (scoped dispatches + public unsubscribe + service-prefixed logs)
+    res_disp = client.get(
+        "/api/dispatches/",
+        headers={"X-Tenant-ID": tenant_id},
+    )
+    assert res_disp.status_code == 200
+    assert res_disp.json()["upstream_host"] == "notification-service"
+
+    res_unsub = client.post("/api/public/unsubscribe/TOKEN123/")
+    assert res_unsub.status_code == 200
+    assert res_unsub.json()["upstream_host"] == "notification-service"
+
+    res_notif_logs = client.get(
+        "/api/notification-service/activity-logs/",
+        headers={"X-Tenant-ID": tenant_id},
+    )
+    assert res_notif_logs.status_code == 200
+    assert res_notif_logs.json()["upstream_host"] == "notification-service"
+    assert res_notif_logs.json()["upstream_path"] == "/api/activity-logs/"
+    assert len(captured) == 7
+
+
+def test_tenant_header_validation_and_jwt_extraction(gateway_client):
+    client, _ = gateway_client
+    tenant_id = str(uuid.uuid4())
+    other_tenant = str(uuid.uuid4())
+
+    # Missing X-Tenant-ID on scoped route -> 403
+    res_missing = client.get("/api/patients/")
+    assert res_missing.status_code == 403
+
+    # Malformed X-Tenant-ID -> 400
+    res_bad = client.get("/api/patients/", headers={"X-Tenant-ID": "invalid-uuid"})
+    assert res_bad.status_code == 400
+
+    # Valid JWT Bearer extracts tenant_id, user_id, and role
+    token = jwt.encode(
+        {"sub": "user-42", "tenant_id": tenant_id, "role": "admin"},
+        settings.JWT_SECRET_KEY,
+        algorithm=settings.JWT_ALGORITHM,
+    )
+    res_jwt = client.get(
+        "/api/patients/",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert res_jwt.status_code == 200
+    assert res_jwt.json()["x_tenant_id"] == tenant_id
+    assert res_jwt.json()["x_user_id"] == "user-42"
+    assert res_jwt.json()["x_user_role"] == "admin"
+
+    # Spoofed X-Tenant-ID mismatching JWT claim -> 403
+    res_spoof = client.get(
+        "/api/patients/",
+        headers={
+            "Authorization": f"Bearer {token}",
+            "X-Tenant-ID": other_tenant,
+        },
+    )
+    assert res_spoof.status_code == 403
+
+    # Invalid JWT -> 401
+    res_bad_jwt = client.get(
+        "/api/patients/",
+        headers={"Authorization": "Bearer not.a.valid.jwt"},
+    )
+    assert res_bad_jwt.status_code == 401
+
+
+def test_upstream_unavailable_and_unknown_route_errors(gateway_client):
+    client, _ = gateway_client
+    tenant_id = str(uuid.uuid4())
+
+    # Unknown route -> 404
+    res_404 = client.get("/api/nonexistent/")
+    assert res_404.status_code == 404
+    assert "X-Correlation-ID" in res_404.headers
+
+    # Upstream unreachable -> 502 Bad Gateway
+    res_502 = client.get(
+        "/api/dispatches/down",
+        headers={"X-Tenant-ID": tenant_id},
+    )
+    assert res_502.status_code == 502
+    assert "notification-service" in res_502.json()["detail"]
+
+    # Upstream timeout -> 504 Gateway Timeout
+    res_504 = client.get(
+        "/api/patients/timeout",
+        headers={"X-Tenant-ID": tenant_id},
+    )
+    assert res_504.status_code == 504
+    assert "retention-engine-service" in res_504.json()["detail"]
+
+
+def test_gateway_activity_logs_recorded_and_filterable(gateway_client, tmp_path):
+    log_file = tmp_path / "gateway_activity.jsonl"
+    activity_store.configure(max_entries=100, log_file=str(log_file))
+
+    client, _ = gateway_client
+    tenant_a = str(uuid.uuid4())
+    tenant_b = str(uuid.uuid4())
+    corr_a = str(uuid.uuid4())
+
+    client.get(
+        "/api/patients/",
+        headers={"X-Tenant-ID": tenant_a, "X-Correlation-ID": corr_a},
+    )
+    client.get(
+        "/api/dispatches/",
+        headers={"X-Tenant-ID": tenant_b},
+    )
+
+    res_all = client.get("/api/gateway/activity-logs/")
+    assert res_all.status_code == 200
+    assert res_all.json()["count"] == 2
+
+    res_filtered = client.get(
+        f"/api/gateway/activity-logs/?tenant_id={tenant_a}&target_service=retention-engine-service"
+    )
+    assert res_filtered.status_code == 200
+    assert res_filtered.json()["count"] == 1
+    entry = res_filtered.json()["results"][0]
+    assert entry["tenant_id"] == tenant_a
+    assert entry["correlation_id"] == corr_a
+    assert entry["status_code"] == 200
+
+    # Verify JSONL persistence
+    lines = log_file.read_text(encoding="utf-8").strip().splitlines()
+    assert len(lines) == 2
+    assert json.loads(lines[0])["correlation_id"] == corr_a

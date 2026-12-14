@@ -1,0 +1,396 @@
+services:
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    container_name: drflow-rabbitmq
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER:-drflow}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS:-drflow_rabbit_secret}
+      RABBITMQ_DEFAULT_VHOST: ${RABBITMQ_DEFAULT_VHOST:-drflow_vhost}
+    ports:
+      - "127.0.0.1:${RABBITMQ_PORT:-5672}:5672"
+      - "127.0.0.1:${RABBITMQ_MGMT_PORT:-15672}:15672"
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    networks:
+      - drflow-internal
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  postgres-tenant:
+    image: postgres:16-alpine
+    container_name: drflow-postgres-tenant
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${TENANT_DB_NAME:-tenant_subscription_db}
+      POSTGRES_USER: ${TENANT_DB_USER:-drflow_tenant}
+      POSTGRES_PASSWORD: ${TENANT_DB_PASSWORD:-drflow_tenant_secret}
+      PGPORT: ${TENANT_DB_PORT:-5433}
+    ports:
+      - "127.0.0.1:${TENANT_DB_PORT:-5433}:${TENANT_DB_PORT:-5433}"
+    volumes:
+      - postgres_tenant_data:/var/lib/postgresql/data
+    networks:
+      - drflow-internal
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U ${TENANT_DB_USER:-drflow_tenant} -d ${TENANT_DB_NAME:-tenant_subscription_db} -p ${TENANT_DB_PORT:-5433}",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  postgres-retention:
+    image: postgres:16-alpine
+    container_name: drflow-postgres-retention
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${RETENTION_DB_NAME:-retention_engine_db}
+      POSTGRES_USER: ${RETENTION_DB_USER:-drflow_retention}
+      POSTGRES_PASSWORD: ${RETENTION_DB_PASSWORD:-drflow_retention_secret}
+      PGPORT: ${RETENTION_DB_PORT:-5434}
+    ports:
+      - "127.0.0.1:${RETENTION_DB_PORT:-5434}:${RETENTION_DB_PORT:-5434}"
+    volumes:
+      - postgres_retention_data:/var/lib/postgresql/data
+    networks:
+      - drflow-internal
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U ${RETENTION_DB_USER:-drflow_retention} -d ${RETENTION_DB_NAME:-retention_engine_db} -p ${RETENTION_DB_PORT:-5434}",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  postgres-notification:
+    image: postgres:16-alpine
+    container_name: drflow-postgres-notification
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${NOTIFICATION_DB_NAME:-notification_db}
+      POSTGRES_USER: ${NOTIFICATION_DB_USER:-drflow_notification}
+      POSTGRES_PASSWORD: ${NOTIFICATION_DB_PASSWORD:-drflow_notification_secret}
+      PGPORT: ${NOTIFICATION_DB_PORT:-5435}
+    ports:
+      - "127.0.0.1:${NOTIFICATION_DB_PORT:-5435}:${NOTIFICATION_DB_PORT:-5435}"
+    volumes:
+      - postgres_notification_data:/var/lib/postgresql/data
+    networks:
+      - drflow-internal
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U ${NOTIFICATION_DB_USER:-drflow_notification} -d ${NOTIFICATION_DB_NAME:-notification_db} -p ${NOTIFICATION_DB_PORT:-5435}",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  tenant-subscription-service:
+    build:
+      context: ./services/tenant-subscription-service
+      dockerfile: Dockerfile
+    container_name: drflow-tenant-subscription-service
+    restart: unless-stopped
+    environment:
+      TENANT_SERVICE_SECRET_KEY: ${TENANT_SERVICE_SECRET_KEY:-dev-insecure-tenant-subscription-key}
+      TENANT_SERVICE_DEBUG: ${TENANT_SERVICE_DEBUG:-false}
+      TENANT_SERVICE_ALLOWED_HOSTS: ${TENANT_SERVICE_ALLOWED_HOSTS:-localhost,127.0.0.1,tenant-subscription-service}
+      TENANT_DB_HOST: postgres-tenant
+      TENANT_DB_PORT: ${TENANT_DB_PORT:-5433}
+      TENANT_DB_NAME: ${TENANT_DB_NAME:-tenant_subscription_db}
+      TENANT_DB_USER: ${TENANT_DB_USER:-drflow_tenant}
+      TENANT_DB_PASSWORD: ${TENANT_DB_PASSWORD:-drflow_tenant_secret}
+      RABBITMQ_URL: amqp://${RABBITMQ_DEFAULT_USER:-drflow}:${RABBITMQ_DEFAULT_PASS:-drflow_rabbit_secret}@rabbitmq:5672/${RABBITMQ_DEFAULT_VHOST:-drflow_vhost}
+      RABBITMQ_EXCHANGE: ${RABBITMQ_EXCHANGE:-drflow.events}
+      RABBITMQ_DLX_EXCHANGE: ${RABBITMQ_DLX_EXCHANGE:-drflow.dlx}
+      TENANT_SERVICE_QUEUE: ${TENANT_SERVICE_QUEUE:-tenant_subscription.events.queue}
+      TENANT_SERVICE_DLQ: ${TENANT_SERVICE_DLQ:-tenant_subscription.events.dlq}
+      EVENT_PUBLISHER_ENABLED: ${EVENT_PUBLISHER_ENABLED:-true}
+    ports:
+      - "127.0.0.1:${TENANT_SERVICE_PORT:-8001}:8001"
+    depends_on:
+      postgres-tenant:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - drflow-internal
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/api/health/')",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  tenant-subscription-consumer:
+    build:
+      context: ./services/tenant-subscription-service
+      dockerfile: Dockerfile
+    container_name: drflow-tenant-subscription-consumer
+    restart: unless-stopped
+    command: ["python", "manage.py", "run_event_consumer"]
+    environment:
+      TENANT_SERVICE_SECRET_KEY: ${TENANT_SERVICE_SECRET_KEY:-dev-insecure-tenant-subscription-key}
+      TENANT_SERVICE_DEBUG: ${TENANT_SERVICE_DEBUG:-false}
+      TENANT_DB_HOST: postgres-tenant
+      TENANT_DB_PORT: ${TENANT_DB_PORT:-5433}
+      TENANT_DB_NAME: ${TENANT_DB_NAME:-tenant_subscription_db}
+      TENANT_DB_USER: ${TENANT_DB_USER:-drflow_tenant}
+      TENANT_DB_PASSWORD: ${TENANT_DB_PASSWORD:-drflow_tenant_secret}
+      RABBITMQ_URL: amqp://${RABBITMQ_DEFAULT_USER:-drflow}:${RABBITMQ_DEFAULT_PASS:-drflow_rabbit_secret}@rabbitmq:5672/${RABBITMQ_DEFAULT_VHOST:-drflow_vhost}
+      RABBITMQ_EXCHANGE: ${RABBITMQ_EXCHANGE:-drflow.events}
+      RABBITMQ_DLX_EXCHANGE: ${RABBITMQ_DLX_EXCHANGE:-drflow.dlx}
+      TENANT_SERVICE_QUEUE: ${TENANT_SERVICE_QUEUE:-tenant_subscription.events.queue}
+      TENANT_SERVICE_DLQ: ${TENANT_SERVICE_DLQ:-tenant_subscription.events.dlq}
+    depends_on:
+      postgres-tenant:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      tenant-subscription-service:
+        condition: service_healthy
+    networks:
+      - drflow-internal
+
+  retention-engine-service:
+    build:
+      context: ./services/retention-engine-service
+      dockerfile: Dockerfile
+    container_name: drflow-retention-engine-service
+    restart: unless-stopped
+    environment:
+      RETENTION_SERVICE_SECRET_KEY: ${RETENTION_SERVICE_SECRET_KEY:-dev-insecure-retention-engine-key}
+      RETENTION_SERVICE_DEBUG: ${RETENTION_SERVICE_DEBUG:-false}
+      RETENTION_SERVICE_ALLOWED_HOSTS: ${RETENTION_SERVICE_ALLOWED_HOSTS:-localhost,127.0.0.1,retention-engine-service}
+      RETENTION_DB_HOST: postgres-retention
+      RETENTION_DB_PORT: ${RETENTION_DB_PORT:-5434}
+      RETENTION_DB_NAME: ${RETENTION_DB_NAME:-retention_engine_db}
+      RETENTION_DB_USER: ${RETENTION_DB_USER:-drflow_retention}
+      RETENTION_DB_PASSWORD: ${RETENTION_DB_PASSWORD:-drflow_retention_secret}
+      RABBITMQ_URL: amqp://${RABBITMQ_DEFAULT_USER:-drflow}:${RABBITMQ_DEFAULT_PASS:-drflow_rabbit_secret}@rabbitmq:5672/${RABBITMQ_DEFAULT_VHOST:-drflow_vhost}
+      RABBITMQ_EXCHANGE: ${RABBITMQ_EXCHANGE:-drflow.events}
+      RABBITMQ_DLX_EXCHANGE: ${RABBITMQ_DLX_EXCHANGE:-drflow.dlx}
+      RETENTION_SERVICE_QUEUE: ${RETENTION_SERVICE_QUEUE:-retention.events.queue}
+      RETENTION_SERVICE_DLQ: ${RETENTION_SERVICE_DLQ:-retention.events.dlq}
+      EVENT_PUBLISHER_ENABLED: ${EVENT_PUBLISHER_ENABLED:-true}
+    ports:
+      - "127.0.0.1:${RETENTION_SERVICE_PORT:-8002}:8002"
+    depends_on:
+      postgres-retention:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - drflow-internal
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8002/api/health/')",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  retention-engine-consumer:
+    build:
+      context: ./services/retention-engine-service
+      dockerfile: Dockerfile
+    container_name: drflow-retention-engine-consumer
+    restart: unless-stopped
+    command: ["python", "manage.py", "run_event_consumer"]
+    environment:
+      RETENTION_SERVICE_SECRET_KEY: ${RETENTION_SERVICE_SECRET_KEY:-dev-insecure-retention-engine-key}
+      RETENTION_SERVICE_DEBUG: ${RETENTION_SERVICE_DEBUG:-false}
+      RETENTION_DB_HOST: postgres-retention
+      RETENTION_DB_PORT: ${RETENTION_DB_PORT:-5434}
+      RETENTION_DB_NAME: ${RETENTION_DB_NAME:-retention_engine_db}
+      RETENTION_DB_USER: ${RETENTION_DB_USER:-drflow_retention}
+      RETENTION_DB_PASSWORD: ${RETENTION_DB_PASSWORD:-drflow_retention_secret}
+      RABBITMQ_URL: amqp://${RABBITMQ_DEFAULT_USER:-drflow}:${RABBITMQ_DEFAULT_PASS:-drflow_rabbit_secret}@rabbitmq:5672/${RABBITMQ_DEFAULT_VHOST:-drflow_vhost}
+      RABBITMQ_EXCHANGE: ${RABBITMQ_EXCHANGE:-drflow.events}
+      RABBITMQ_DLX_EXCHANGE: ${RABBITMQ_DLX_EXCHANGE:-drflow.dlx}
+      RETENTION_SERVICE_QUEUE: ${RETENTION_SERVICE_QUEUE:-retention.events.queue}
+      RETENTION_SERVICE_DLQ: ${RETENTION_SERVICE_DLQ:-retention.events.dlq}
+    depends_on:
+      postgres-retention:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      retention-engine-service:
+        condition: service_healthy
+    networks:
+      - drflow-internal
+
+  notification-service:
+    build:
+      context: ./services/notification-service
+      dockerfile: Dockerfile
+    container_name: drflow-notification-service
+    restart: unless-stopped
+    environment:
+      NOTIFICATION_SERVICE_SECRET_KEY: ${NOTIFICATION_SERVICE_SECRET_KEY:-dev-insecure-notification-service-key}
+      NOTIFICATION_SERVICE_DEBUG: ${NOTIFICATION_SERVICE_DEBUG:-false}
+      NOTIFICATION_SERVICE_ALLOWED_HOSTS: ${NOTIFICATION_SERVICE_ALLOWED_HOSTS:-localhost,127.0.0.1,notification-service}
+      NOTIFICATION_DB_HOST: postgres-notification
+      NOTIFICATION_DB_PORT: ${NOTIFICATION_DB_PORT:-5435}
+      NOTIFICATION_DB_NAME: ${NOTIFICATION_DB_NAME:-notification_db}
+      NOTIFICATION_DB_USER: ${NOTIFICATION_DB_USER:-drflow_notification}
+      NOTIFICATION_DB_PASSWORD: ${NOTIFICATION_DB_PASSWORD:-drflow_notification_secret}
+      RABBITMQ_URL: amqp://${RABBITMQ_DEFAULT_USER:-drflow}:${RABBITMQ_DEFAULT_PASS:-drflow_rabbit_secret}@rabbitmq:5672/${RABBITMQ_DEFAULT_VHOST:-drflow_vhost}
+      RABBITMQ_EXCHANGE: ${RABBITMQ_EXCHANGE:-drflow.events}
+      RABBITMQ_DLX_EXCHANGE: ${RABBITMQ_DLX_EXCHANGE:-drflow.dlx}
+      NOTIFICATION_SERVICE_QUEUE: ${NOTIFICATION_SERVICE_QUEUE:-notification.events.queue}
+      NOTIFICATION_SERVICE_DLQ: ${NOTIFICATION_SERVICE_DLQ:-notification.events.dlq}
+      EVENT_PUBLISHER_ENABLED: ${EVENT_PUBLISHER_ENABLED:-true}
+    ports:
+      - "127.0.0.1:${NOTIFICATION_SERVICE_PORT:-8003}:8003"
+    depends_on:
+      postgres-notification:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - drflow-internal
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8003/api/health/')",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  notification-consumer:
+    build:
+      context: ./services/notification-service
+      dockerfile: Dockerfile
+    container_name: drflow-notification-consumer
+    restart: unless-stopped
+    command: ["python", "manage.py", "run_event_consumer"]
+    environment:
+      NOTIFICATION_SERVICE_SECRET_KEY: ${NOTIFICATION_SERVICE_SECRET_KEY:-dev-insecure-notification-service-key}
+      NOTIFICATION_SERVICE_DEBUG: ${NOTIFICATION_SERVICE_DEBUG:-false}
+      NOTIFICATION_DB_HOST: postgres-notification
+      NOTIFICATION_DB_PORT: ${NOTIFICATION_DB_PORT:-5435}
+      NOTIFICATION_DB_NAME: ${NOTIFICATION_DB_NAME:-notification_db}
+      NOTIFICATION_DB_USER: ${NOTIFICATION_DB_USER:-drflow_notification}
+      NOTIFICATION_DB_PASSWORD: ${NOTIFICATION_DB_PASSWORD:-drflow_notification_secret}
+      RABBITMQ_URL: amqp://${RABBITMQ_DEFAULT_USER:-drflow}:${RABBITMQ_DEFAULT_PASS:-drflow_rabbit_secret}@rabbitmq:5672/${RABBITMQ_DEFAULT_VHOST:-drflow_vhost}
+      RABBITMQ_EXCHANGE: ${RABBITMQ_EXCHANGE:-drflow.events}
+      RABBITMQ_DLX_EXCHANGE: ${RABBITMQ_DLX_EXCHANGE:-drflow.dlx}
+      NOTIFICATION_SERVICE_QUEUE: ${NOTIFICATION_SERVICE_QUEUE:-notification.events.queue}
+      NOTIFICATION_SERVICE_DLQ: ${NOTIFICATION_SERVICE_DLQ:-notification.events.dlq}
+    depends_on:
+      postgres-notification:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      notification-service:
+        condition: service_healthy
+    networks:
+      - drflow-internal
+
+  api-gateway:
+    build:
+      context: ./gateway
+      dockerfile: Dockerfile
+    container_name: drflow-api-gateway
+    restart: unless-stopped
+    environment:
+      GATEWAY_PORT: ${GATEWAY_PORT:-8000}
+      TENANT_SERVICE_URL: ${TENANT_SERVICE_URL:-http://tenant-subscription-service:8001}
+      RETENTION_SERVICE_URL: ${RETENTION_SERVICE_URL:-http://retention-engine-service:8002}
+      NOTIFICATION_SERVICE_URL: ${NOTIFICATION_SERVICE_URL:-http://notification-service:8003}
+      GATEWAY_UPSTREAM_TIMEOUT: ${GATEWAY_UPSTREAM_TIMEOUT:-10.0}
+      GATEWAY_REQUIRE_JWT: ${GATEWAY_REQUIRE_JWT:-false}
+      GATEWAY_ACTIVITY_LOG_MAX_ENTRIES: ${GATEWAY_ACTIVITY_LOG_MAX_ENTRIES:-1000}
+      GATEWAY_ACTIVITY_LOG_FILE: ${GATEWAY_ACTIVITY_LOG_FILE:-/app/logs/gateway_activity.jsonl}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:-change_me_to_a_strong_random_secret_in_production}
+      JWT_ALGORITHM: ${JWT_ALGORITHM:-HS256}
+    ports:
+      - "127.0.0.1:${GATEWAY_PORT:-8000}:8000"
+    volumes:
+      - gateway_logs:/app/logs
+    depends_on:
+      tenant-subscription-service:
+        condition: service_healthy
+      retention-engine-service:
+        condition: service_healthy
+      notification-service:
+        condition: service_healthy
+    networks:
+      - drflow-internal
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health/')",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_GATEWAY_URL: ${VITE_API_GATEWAY_URL:-http://localhost:8000}
+    container_name: drflow-frontend
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${FRONTEND_PORT:-3000}:80"
+    depends_on:
+      api-gateway:
+        condition: service_healthy
+    networks:
+      - drflow-internal
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:80/ || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+networks:
+  drflow-internal:
+    driver: bridge
+    name: drflow-internal
+
+volumes:
+  rabbitmq_data:
+  postgres_tenant_data:
+  postgres_retention_data:
+  postgres_notification_data:
+  gateway_logs:
