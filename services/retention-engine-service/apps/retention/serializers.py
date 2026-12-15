@@ -4,10 +4,12 @@ from decimal import Decimal
 from rest_framework import serializers
 
 from apps.retention.models import (
+    Appointment,
     FollowUpSchedule,
     Patient,
     RetentionRule,
     ReturnConversion,
+    Service,
 )
 
 
@@ -48,6 +50,80 @@ class RetentionRuleSerializer(serializers.ModelSerializer):
         read_only_fields = ["id", "tenant_id", "created_at", "updated_at"]
 
 
+class ServiceSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Service
+        fields = [
+            "id",
+            "tenant_id",
+            "title",
+            "duration_minutes",
+            "price",
+            "default_followup_days",
+            "is_active",
+            "created_at",
+            "updated_at",
+        ]
+        read_only_fields = ["id", "tenant_id", "created_at", "updated_at"]
+
+
+class AppointmentSerializer(serializers.ModelSerializer):
+    service_title = serializers.CharField(source="service.title", read_only=True)
+    service_price = serializers.DecimalField(
+        source="service.price", max_digits=14, decimal_places=2, read_only=True
+    )
+
+    class Meta:
+        model = Appointment
+        fields = [
+            "id",
+            "tenant_id",
+            "patient_phone",
+            "patient_name",
+            "service",
+            "service_title",
+            "service_price",
+            "scheduled_at",
+            "status",
+            "prepayment_paid",
+            "prepayment_amount",
+            "payment_ref",
+            "notes",
+            "created_at",
+            "updated_at",
+        ]
+        read_only_fields = [
+            "id",
+            "tenant_id",
+            "status",
+            "prepayment_amount",
+            "created_at",
+            "updated_at",
+        ]
+
+
+class AppointmentBookSerializer(serializers.Serializer):
+    tenant_id = serializers.UUIDField(required=False, allow_null=True)
+    service_id = serializers.UUIDField()
+    scheduled_at = serializers.DateTimeField()
+    patient_phone = serializers.CharField(max_length=32, required=False, allow_blank=True)
+    patient_name = serializers.CharField(max_length=255)
+    prepayment_paid = serializers.BooleanField(required=False, default=False)
+    payment_ref = serializers.CharField(max_length=120, required=False, allow_blank=True, default="")
+    notes = serializers.CharField(required=False, allow_blank=True, default="")
+
+
+class AppointmentStatusUpdateSerializer(serializers.Serializer):
+    status = serializers.ChoiceField(
+        choices=[
+            (Appointment.Status.COMPLETED, "انجام‌شده"),
+            (Appointment.Status.NO_SHOW, "عدم حضور"),
+            (Appointment.Status.CANCELLED, "لغوشده"),
+        ]
+    )
+    no_show_expire_days = serializers.IntegerField(min_value=1, max_value=90, required=False, default=7)
+
+
 class FollowUpScheduleSerializer(serializers.ModelSerializer):
     patient_name = serializers.CharField(source="patient.full_name", read_only=True)
     rule_title = serializers.CharField(source="rule.title", read_only=True)
@@ -61,9 +137,12 @@ class FollowUpScheduleSerializer(serializers.ModelSerializer):
             "patient_name",
             "rule",
             "rule_title",
+            "source_appointment",
             "visit_date",
             "scheduled_for",
             "status",
+            "is_no_show_recovery",
+            "expires_at",
             "token_code",
             "discount_code",
             "last_error",

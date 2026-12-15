@@ -10,9 +10,9 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
 
 from app.activity_log import activity_store
-from app.auth import GatewayAuthError, resolve_identity
+from app.auth import GatewayAuthError, require_roles, resolve_identity
 from app.config import settings
-from app.routing import resolve_route
+from app.routing import PLATFORM_ADMIN_ROLES, resolve_route
 
 logger = logging.getLogger("drflow.gateway")
 
@@ -83,10 +83,27 @@ async def health():
     }
 
 
+def _require_platform_admin(request: Request, correlation_id: str) -> JSONResponse | None:
+    """Reject access unless caller holds a valid platform_admin JWT."""
+    try:
+        identity = resolve_identity(request, require_tenant=False, require_auth=True)
+        require_roles(identity, PLATFORM_ADMIN_ROLES)
+    except GatewayAuthError as exc:
+        return JSONResponse(
+            status_code=exc.status_code,
+            content={"detail": exc.detail, "correlation_id": correlation_id},
+            headers={"X-Correlation-ID": correlation_id},
+        )
+    return None
+
+
 @app.get("/api/gateway/services-health/")
 async def services_health(request: Request):
     """Aggregate health status from all 3 downstream microservices."""
     correlation_id = _resolve_correlation_id(request)
+    auth_error = _require_platform_admin(request, correlation_id)
+    if auth_error is not None:
+        return auth_error
     client: httpx.AsyncClient = request.app.state.http_client
     targets = {
         "tenant-subscription-service": f"{settings.TENANT_SERVICE_URL}/api/health/",
@@ -139,6 +156,10 @@ async def gateway_activity_logs(
     limit: int = Query(default=50, ge=1, le=500),
 ):
     """Expose Gateway request & proxy activity logs for observability."""
+    req_correlation_id = _resolve_correlation_id(request)
+    auth_error = _require_platform_admin(request, req_correlation_id)
+    if auth_error is not None:
+        return auth_error
     header_tenant = request.headers.get("X-Tenant-ID")
     effective_tenant = tenant_id or header_tenant
     logs = activity_store.list_entries(
@@ -163,7 +184,7 @@ async def proxy_request(request: Request, full_path: str):
     correlation_id = _resolve_correlation_id(request)
     path = "/" + full_path
     service_hint = request.query_params.get("service")
-    route = resolve_route(path, service_hint=service_hint)
+    route = resolve_route(path, service_hint=service_hint, method=request.method)
 
     if route is None:
         duration_ms = (time.perf_counter() - started) * 1000
@@ -186,7 +207,12 @@ async def proxy_request(request: Request, full_path: str):
         )
 
     try:
-        identity = resolve_identity(request, require_tenant=route.require_tenant)
+        identity = resolve_identity(
+            request,
+            require_tenant=route.require_tenant,
+            require_auth=route.require_auth,
+        )
+        require_roles(identity, route.allowed_roles)
     except GatewayAuthError as exc:
         duration_ms = (time.perf_counter() - started) * 1000
         activity_store.record(
@@ -209,6 +235,7 @@ async def proxy_request(request: Request, full_path: str):
         "x-tenant-id",
         "x-user-id",
         "x-user-role",
+        "x-user-phone",
     }
     upstream_headers = {
         k: v
@@ -222,6 +249,8 @@ async def proxy_request(request: Request, full_path: str):
         upstream_headers["X-User-ID"] = identity.user_id
     if identity.role:
         upstream_headers["X-User-Role"] = identity.role
+    if identity.phone:
+        upstream_headers["X-User-Phone"] = identity.phone
 
     target_url = f"{route.base_url}{route.upstream_path}"
     if request.url.query:

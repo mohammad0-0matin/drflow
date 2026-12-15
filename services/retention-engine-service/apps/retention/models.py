@@ -82,6 +82,71 @@ class RetentionRule(TenantScopedModel):
         return f"{self.title} (+{self.trigger_after_days}d)"
 
 
+class Service(TenantScopedModel):
+    """Bookable clinical / business service offered by a tenant."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    title = models.CharField(max_length=255)
+    duration_minutes = models.PositiveIntegerField(default=30)
+    price = models.DecimalField(max_digits=14, decimal_places=2, default=0)
+    default_followup_days = models.PositiveIntegerField(default=30)
+    is_active = models.BooleanField(default=True, db_index=True)
+
+    class Meta:
+        db_table = "services"
+        ordering = ["title"]
+        indexes = [
+            models.Index(fields=["tenant_id", "is_active"]),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.title} ({self.duration_minutes}m)"
+
+
+class Appointment(TenantScopedModel):
+    """Customer appointment booking scoped to a tenant."""
+
+    class Status(models.TextChoices):
+        BOOKED = "booked", "رزروشده"
+        COMPLETED = "completed", "انجام‌شده"
+        NO_SHOW = "no_show", "عدم حضور"
+        CANCELLED = "cancelled", "لغوشده"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    patient_phone = models.CharField(max_length=32, db_index=True)
+    patient_name = models.CharField(max_length=255)
+    service = models.ForeignKey(
+        Service, on_delete=models.PROTECT, related_name="appointments"
+    )
+    scheduled_at = models.DateTimeField(db_index=True)
+    status = models.CharField(
+        max_length=20,
+        choices=Status.choices,
+        default=Status.BOOKED,
+        db_index=True,
+    )
+    prepayment_paid = models.BooleanField(default=False)
+    prepayment_amount = models.DecimalField(max_digits=14, decimal_places=2, default=0)
+    payment_ref = models.CharField(max_length=120, blank=True, default="")
+    notes = models.TextField(blank=True, default="")
+
+    class Meta:
+        db_table = "appointments"
+        ordering = ["-scheduled_at"]
+        indexes = [
+            models.Index(fields=["tenant_id", "status", "scheduled_at"]),
+            models.Index(fields=["patient_phone", "-scheduled_at"]),
+        ]
+
+    def clean(self):
+        super().clean()
+        if self.service_id and str(self.service.tenant_id) != str(self.tenant_id):
+            raise ValidationError("سرویس انتخاب‌شده متعلق به این مستأجر نیست.")
+
+    def __str__(self) -> str:
+        return f"Appointment<{self.patient_phone}> {self.service.title} [{self.status}]"
+
+
 class FollowUpSchedule(TenantScopedModel):
     """Scheduled follow-up / recall task with unique quick-access token_code."""
 
@@ -92,6 +157,7 @@ class FollowUpSchedule(TenantScopedModel):
         CONVERTED = "converted", "بازگشت موفق"
         CANCELLED = "cancelled", "لغوشده"
         PAUSED = "paused", "متوقف‌شده"
+        DROPPED = "dropped", "رهاشده"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     patient = models.ForeignKey(
@@ -99,6 +165,13 @@ class FollowUpSchedule(TenantScopedModel):
     )
     rule = models.ForeignKey(
         RetentionRule, on_delete=models.PROTECT, related_name="schedules"
+    )
+    source_appointment = models.ForeignKey(
+        Appointment,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="followup_schedules",
     )
     visit_date = models.DateTimeField(default=timezone.now)
     scheduled_for = models.DateTimeField(db_index=True)
@@ -108,6 +181,8 @@ class FollowUpSchedule(TenantScopedModel):
         default=Status.PENDING,
         db_index=True,
     )
+    is_no_show_recovery = models.BooleanField(default=False, db_index=True)
+    expires_at = models.DateTimeField(null=True, blank=True, db_index=True)
     token_code = models.CharField(
         max_length=32, unique=True, db_index=True, default=_generate_token_code
     )
@@ -128,6 +203,11 @@ class FollowUpSchedule(TenantScopedModel):
             raise ValidationError("بیمار انتخاب‌شده متعلق به این مستأجر نیست.")
         if self.rule_id and str(self.rule.tenant_id) != str(self.tenant_id):
             raise ValidationError("قانون بازگشت انتخاب‌شده متعلق به این مستأجر نیست.")
+        if (
+            self.source_appointment_id
+            and str(self.source_appointment.tenant_id) != str(self.tenant_id)
+        ):
+            raise ValidationError("نوبت مرتبط متعلق به این مستأجر نیست.")
 
     def save(self, *args, **kwargs):
         if not self.token_code:

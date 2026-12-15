@@ -53,6 +53,9 @@ def build_tenant_created_payload(tenant) -> dict:
     return {
         "tenant_name": tenant.name,
         "slug": tenant.slug,
+        "business_category": tenant.business_category,
+        "requires_prepayment": tenant.requires_prepayment,
+        "prepayment_amount": str(tenant.prepayment_amount),
         "timezone": tenant.timezone,
         "locale": tenant.locale,
         "status": "active" if tenant.is_active else "inactive",

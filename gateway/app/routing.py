@@ -5,28 +5,71 @@ from dataclasses import dataclass
 from app.config import settings
 
 
+PLATFORM_ADMIN_ROLES: frozenset[str] = frozenset({"platform_admin"})
+TENANT_PANEL_ROLES: frozenset[str] = frozenset({"platform_admin", "tenant_owner"})
+ALL_AUTHENTICATED_ROLES: frozenset[str] = frozenset(
+    {"platform_admin", "tenant_owner", "customer"}
+)
+
+
 @dataclass(frozen=True)
 class RouteMatch:
     service_name: str
     base_url: str
     upstream_path: str
     require_tenant: bool
+    require_auth: bool = False
+    allowed_roles: frozenset[str] | None = None
 
 
-def resolve_route(path: str, service_hint: str | None = None) -> RouteMatch | None:
+def resolve_route(
+    path: str,
+    service_hint: str | None = None,
+    method: str = "GET",
+) -> RouteMatch | None:
     """
-    Match an incoming gateway URL path to one of the 3 backend microservices.
-    Returns RouteMatch or None if no route matches.
+    Match an incoming gateway URL path to one of the 3 backend microservices
+    and specify tenant/RBAC requirements.
     """
     normalized = "/" + path.lstrip("/")
+    http_method = (method or "GET").upper()
 
-    # Explicit service-prefixed activity logs or pass-throughs
+    # Auth & Payment routes (tenant-subscription-service)
+    if (
+        normalized.startswith("/api/auth/otp/")
+        or normalized.startswith("/api/auth/login")
+    ):
+        return RouteMatch(
+            service_name="tenant-subscription-service",
+            base_url=settings.TENANT_SERVICE_URL,
+            upstream_path=normalized,
+            require_tenant=False,
+            require_auth=False,
+            allowed_roles=None,
+        )
+    if (
+        normalized.startswith("/api/auth/me")
+        or normalized.startswith("/api/auth/set-password")
+        or normalized.startswith("/api/payments/simulate")
+    ):
+        return RouteMatch(
+            service_name="tenant-subscription-service",
+            base_url=settings.TENANT_SERVICE_URL,
+            upstream_path=normalized,
+            require_tenant=False,
+            require_auth=True,
+            allowed_roles=ALL_AUTHENTICATED_ROLES,
+        )
+
+    # Explicit service-prefixed pass-throughs (Tenant panel / Platform admin)
     if normalized.startswith("/api/tenant-service/"):
         return RouteMatch(
             service_name="tenant-subscription-service",
             base_url=settings.TENANT_SERVICE_URL,
             upstream_path="/api/" + normalized[len("/api/tenant-service/"):],
             require_tenant=True,
+            require_auth=True,
+            allowed_roles=TENANT_PANEL_ROLES,
         )
     if normalized.startswith("/api/retention-service/"):
         return RouteMatch(
@@ -34,6 +77,8 @@ def resolve_route(path: str, service_hint: str | None = None) -> RouteMatch | No
             base_url=settings.RETENTION_SERVICE_URL,
             upstream_path="/api/" + normalized[len("/api/retention-service/"):],
             require_tenant=True,
+            require_auth=True,
+            allowed_roles=TENANT_PANEL_ROLES,
         )
     if normalized.startswith("/api/notification-service/"):
         return RouteMatch(
@@ -41,6 +86,8 @@ def resolve_route(path: str, service_hint: str | None = None) -> RouteMatch | No
             base_url=settings.NOTIFICATION_SERVICE_URL,
             upstream_path="/api/" + normalized[len("/api/notification-service/"):],
             require_tenant=True,
+            require_auth=True,
+            allowed_roles=TENANT_PANEL_ROLES,
         )
 
     # Tenant & Subscription Service routes
@@ -50,13 +97,22 @@ def resolve_route(path: str, service_hint: str | None = None) -> RouteMatch | No
             base_url=settings.TENANT_SERVICE_URL,
             upstream_path=normalized,
             require_tenant=False,
+            require_auth=True,
+            allowed_roles=PLATFORM_ADMIN_ROLES,
         )
     if normalized.startswith("/api/plans"):
+        allowed = (
+            TENANT_PANEL_ROLES
+            if http_method in {"GET", "HEAD", "OPTIONS"}
+            else PLATFORM_ADMIN_ROLES
+        )
         return RouteMatch(
             service_name="tenant-subscription-service",
             base_url=settings.TENANT_SERVICE_URL,
             upstream_path=normalized,
             require_tenant=False,
+            require_auth=True,
+            allowed_roles=allowed,
         )
     if normalized.startswith("/api/users") or normalized.startswith("/api/subscriptions"):
         return RouteMatch(
@@ -64,15 +120,32 @@ def resolve_route(path: str, service_hint: str | None = None) -> RouteMatch | No
             base_url=settings.TENANT_SERVICE_URL,
             upstream_path=normalized,
             require_tenant=True,
+            require_auth=True,
+            allowed_roles=TENANT_PANEL_ROLES,
         )
 
     # Retention Engine Service routes
-    if normalized.startswith("/api/public/followups"):
+    if normalized.startswith("/api/public/followups") or normalized.startswith(
+        "/api/public/tenants"
+    ):
         return RouteMatch(
             service_name="retention-engine-service",
             base_url=settings.RETENTION_SERVICE_URL,
             upstream_path=normalized,
             require_tenant=False,
+            require_auth=False,
+            allowed_roles=None,
+        )
+    if normalized.startswith("/api/appointments/book") or normalized.startswith(
+        "/api/appointments/my"
+    ):
+        return RouteMatch(
+            service_name="retention-engine-service",
+            base_url=settings.RETENTION_SERVICE_URL,
+            upstream_path=normalized,
+            require_tenant=False,
+            require_auth=True,
+            allowed_roles=ALL_AUTHENTICATED_ROLES,
         )
     if (
         normalized.startswith("/api/patients")
@@ -80,12 +153,16 @@ def resolve_route(path: str, service_hint: str | None = None) -> RouteMatch | No
         or normalized.startswith("/api/schedules")
         or normalized.startswith("/api/visits")
         or normalized.startswith("/api/analytics")
+        or normalized.startswith("/api/services")
+        or normalized.startswith("/api/appointments")
     ):
         return RouteMatch(
             service_name="retention-engine-service",
             base_url=settings.RETENTION_SERVICE_URL,
             upstream_path=normalized,
             require_tenant=True,
+            require_auth=True,
+            allowed_roles=TENANT_PANEL_ROLES,
         )
 
     # Notification Service routes
@@ -95,6 +172,8 @@ def resolve_route(path: str, service_hint: str | None = None) -> RouteMatch | No
             base_url=settings.NOTIFICATION_SERVICE_URL,
             upstream_path=normalized,
             require_tenant=False,
+            require_auth=False,
+            allowed_roles=None,
         )
     if normalized.startswith("/api/dispatches") or normalized.startswith("/api/preferences"):
         return RouteMatch(
@@ -102,6 +181,8 @@ def resolve_route(path: str, service_hint: str | None = None) -> RouteMatch | No
             base_url=settings.NOTIFICATION_SERVICE_URL,
             upstream_path=normalized,
             require_tenant=True,
+            require_auth=True,
+            allowed_roles=TENANT_PANEL_ROLES,
         )
 
     # Shared /api/activity-logs route disambiguated by optional ?service= hint
@@ -132,6 +213,8 @@ def resolve_route(path: str, service_hint: str | None = None) -> RouteMatch | No
             base_url=svc_url,
             upstream_path=normalized,
             require_tenant=True,
+            require_auth=True,
+            allowed_roles=TENANT_PANEL_ROLES,
         )
 
     return None

@@ -4,7 +4,12 @@ from datetime import timedelta
 from django.utils import timezone
 from rest_framework import serializers
 
-from apps.subscriptions.models import Subscription, SubscriptionPlan
+from decimal import Decimal
+from apps.subscriptions.models import (
+    PaymentTransaction,
+    Subscription,
+    SubscriptionPlan,
+)
 
 
 class SubscriptionPlanSerializer(serializers.ModelSerializer):
@@ -79,3 +84,47 @@ class SubscriptionActivateSerializer(serializers.Serializer):
 
 class SubscriptionSuspendSerializer(serializers.Serializer):
     reason = serializers.CharField(max_length=255, required=False, default="admin_suspended")
+
+
+class PaymentTransactionSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = PaymentTransaction
+        fields = [
+            "id",
+            "tenant_id",
+            "transaction_type",
+            "subscription",
+            "reference_id",
+            "amount",
+            "status",
+            "gateway_ref",
+            "metadata_json",
+            "created_at",
+        ]
+        read_only_fields = fields
+
+
+class SimulatePaymentSerializer(serializers.Serializer):
+    tenant_id = serializers.UUIDField(required=False, allow_null=True)
+    transaction_type = serializers.ChoiceField(
+        choices=PaymentTransaction.TransactionType.choices,
+        default=PaymentTransaction.TransactionType.SUBSCRIPTION,
+    )
+    status = serializers.ChoiceField(
+        choices=[
+            (PaymentTransaction.Status.SUCCESS, "موفق"),
+            (PaymentTransaction.Status.FAILED, "ناموفق"),
+        ],
+        default=PaymentTransaction.Status.SUCCESS,
+    )
+    amount = serializers.DecimalField(
+        max_digits=14,
+        decimal_places=2,
+        required=False,
+        default=Decimal("0"),
+        min_value=Decimal("0"),
+    )
+    subscription_id = serializers.UUIDField(required=False, allow_null=True)
+    plan_id = serializers.UUIDField(required=False, allow_null=True)
+    reference_id = serializers.CharField(max_length=64, required=False, allow_blank=True, default="")
+    duration_days = serializers.IntegerField(min_value=1, max_value=3650, required=False, default=30)

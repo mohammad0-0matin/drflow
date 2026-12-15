@@ -39,6 +39,7 @@ INSTALLED_APPS = [
     "django.contrib.staticfiles",
     "rest_framework",
     "apps.core.apps.CoreConfig",
+    "apps.accounts.apps.AccountsConfig",
     "apps.tenants.apps.TenantsConfig",
     "apps.subscriptions.apps.SubscriptionsConfig",
     "apps.events.apps.EventsConfig",
@@ -142,6 +143,13 @@ RABBITMQ_DLQ_NAME = os.getenv(
     "TENANT_SERVICE_DLQ", "tenant_subscription.events.dlq"
 )
 EVENT_PUBLISHER_ENABLED = _env_bool("EVENT_PUBLISHER_ENABLED", True)
+
+# JWT Configuration (shared signing secret with API Gateway)
+JWT_SECRET_KEY = os.getenv(
+    "JWT_SECRET_KEY", "change_me_to_a_strong_random_secret_in_production"
+)
+JWT_ALGORITHM = os.getenv("JWT_ALGORITHM", "HS256")
+JWT_ACCESS_TTL_SECONDS = int(os.getenv("JWT_ACCESS_TTL_SECONDS", "86400"))
 
 LOGGING = {
     "version": 1,

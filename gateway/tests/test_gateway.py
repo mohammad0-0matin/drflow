@@ -1,4 +1,4 @@
-"""Unit and integration tests for DrFlow FastAPI Gateway."""
+"""Unit and integration tests for DrFlow FastAPI Gateway and RBAC."""
 
 import json
 import uuid
@@ -10,6 +10,28 @@ from fastapi.testclient import TestClient
 from app.activity_log import activity_store
 from app.config import settings
 from app.main import app
+
+
+def _make_token(
+    *,
+    role: str,
+    tenant_id: str | None = None,
+    user_id: str | None = None,
+    phone: str | None = None,
+) -> str:
+    payload = {
+        "sub": user_id or str(uuid.uuid4()),
+        "role": role,
+    }
+    if tenant_id is not None:
+        payload["tenant_id"] = tenant_id
+    if phone is not None:
+        payload["phone"] = phone
+    return jwt.encode(
+        payload,
+        settings.JWT_SECRET_KEY,
+        algorithm=settings.JWT_ALGORITHM,
+    )
 
 
 @pytest.fixture()
@@ -39,6 +61,7 @@ def gateway_client():
                 "x_correlation_id": request.headers.get("X-Correlation-ID"),
                 "x_user_id": request.headers.get("X-User-ID"),
                 "x_user_role": request.headers.get("X-User-Role"),
+                "x_user_phone": request.headers.get("X-User-Phone"),
             },
         )
 
@@ -60,9 +83,37 @@ def test_gateway_health(gateway_client):
         assert res.json() == {"status": "ok", "service": "api-gateway"}
 
 
-def test_services_health_aggregation(gateway_client):
+def test_services_health_requires_platform_admin(gateway_client):
     client, captured = gateway_client
-    res = client.get("/api/gateway/services-health/")
+    tenant_id = str(uuid.uuid4())
+
+    # Anonymous -> 401
+    assert client.get("/api/gateway/services-health/").status_code == 401
+
+    # tenant_owner and customer -> 403
+    owner_token = _make_token(role="tenant_owner", tenant_id=tenant_id)
+    customer_token = _make_token(role="customer", phone="09121112233")
+    assert (
+        client.get(
+            "/api/gateway/services-health/",
+            headers={"Authorization": f"Bearer {owner_token}"},
+        ).status_code
+        == 403
+    )
+    assert (
+        client.get(
+            "/api/gateway/services-health/",
+            headers={"Authorization": f"Bearer {customer_token}"},
+        ).status_code
+        == 403
+    )
+
+    # platform_admin -> 200
+    admin_token = _make_token(role="platform_admin")
+    res = client.get(
+        "/api/gateway/services-health/",
+        headers={"Authorization": f"Bearer {admin_token}"},
+    )
     assert res.status_code == 200
     body = res.json()
     assert body["status"] == "ok"
@@ -74,16 +125,23 @@ def test_services_health_aggregation(gateway_client):
     assert len(captured) == 3
 
 
-def test_routing_to_all_three_microservices(gateway_client):
+def test_routing_to_all_three_microservices_with_roles(gateway_client):
     client, captured = gateway_client
     tenant_id = str(uuid.uuid4())
     corr_id = str(uuid.uuid4())
 
-    # 1. Tenant & Subscription Service (public create tenant + scoped users/subscriptions)
+    admin_token = _make_token(role="platform_admin")
+    owner_token = _make_token(role="tenant_owner", tenant_id=tenant_id)
+    customer_token = _make_token(role="customer", phone="09125556677")
+
+    # 1. Tenant & Subscription Service
     res_tenant = client.post(
         "/api/tenants/",
         json={"name": "کلینیک آریا", "slug": "aria"},
-        headers={"X-Correlation-ID": corr_id},
+        headers={
+            "Authorization": f"Bearer {admin_token}",
+            "X-Correlation-ID": corr_id,
+        },
     )
     assert res_tenant.status_code == 200
     assert res_tenant.json()["upstream_host"] == "tenant-subscription-service"
@@ -92,30 +150,41 @@ def test_routing_to_all_three_microservices(gateway_client):
 
     res_sub = client.get(
         "/api/subscriptions/current/",
-        headers={"X-Tenant-ID": tenant_id},
+        headers={"Authorization": f"Bearer {owner_token}"},
     )
     assert res_sub.status_code == 200
     assert res_sub.json()["upstream_host"] == "tenant-subscription-service"
     assert res_sub.json()["x_tenant_id"] == tenant_id
-    # Auto-generated valid UUID correlation ID
     uuid.UUID(res_sub.headers["X-Correlation-ID"])
 
-    # 2. Retention Engine Service (scoped ROI + public token)
+    # 2. Retention Engine Service
     res_roi = client.get(
         "/api/analytics/roi/",
-        headers={"X-Tenant-ID": tenant_id},
+        headers={"Authorization": f"Bearer {owner_token}"},
     )
     assert res_roi.status_code == 200
     assert res_roi.json()["upstream_host"] == "retention-engine-service"
+
+    res_my = client.get(
+        "/api/appointments/my/",
+        headers={"Authorization": f"Bearer {customer_token}"},
+    )
+    assert res_my.status_code == 200
+    assert res_my.json()["upstream_host"] == "retention-engine-service"
+    assert res_my.json()["x_user_phone"] == "09125556677"
 
     res_pub_followup = client.get("/api/public/followups/ABC123/")
     assert res_pub_followup.status_code == 200
     assert res_pub_followup.json()["upstream_host"] == "retention-engine-service"
 
-    # 3. Notification Service (scoped dispatches + public unsubscribe + service-prefixed logs)
+    res_pub_tenants = client.get("/api/public/tenants/")
+    assert res_pub_tenants.status_code == 200
+    assert res_pub_tenants.json()["upstream_host"] == "retention-engine-service"
+
+    # 3. Notification Service
     res_disp = client.get(
         "/api/dispatches/",
-        headers={"X-Tenant-ID": tenant_id},
+        headers={"Authorization": f"Bearer {owner_token}"},
     )
     assert res_disp.status_code == 200
     assert res_disp.json()["upstream_host"] == "notification-service"
@@ -126,63 +195,117 @@ def test_routing_to_all_three_microservices(gateway_client):
 
     res_notif_logs = client.get(
         "/api/notification-service/activity-logs/",
-        headers={"X-Tenant-ID": tenant_id},
+        headers={"Authorization": f"Bearer {owner_token}"},
     )
     assert res_notif_logs.status_code == 200
     assert res_notif_logs.json()["upstream_host"] == "notification-service"
     assert res_notif_logs.json()["upstream_path"] == "/api/activity-logs/"
-    assert len(captured) == 7
+    assert len(captured) == 9
 
 
-def test_tenant_header_validation_and_jwt_extraction(gateway_client):
+def test_rbac_panel_separation(gateway_client):
     client, _ = gateway_client
     tenant_id = str(uuid.uuid4())
     other_tenant = str(uuid.uuid4())
 
-    # Missing X-Tenant-ID on scoped route -> 403
-    res_missing = client.get("/api/patients/")
-    assert res_missing.status_code == 403
+    admin_token = _make_token(role="platform_admin")
+    owner_token = _make_token(role="tenant_owner", tenant_id=tenant_id)
+    customer_token = _make_token(role="customer", phone="09129998877")
 
-    # Malformed X-Tenant-ID -> 400
-    res_bad = client.get("/api/patients/", headers={"X-Tenant-ID": "invalid-uuid"})
-    assert res_bad.status_code == 400
+    # Platform admin only routes reject tenant_owner and customer with 403
+    for role_token in (owner_token, customer_token):
+        assert (
+            client.get(
+                "/api/gateway/activity-logs/",
+                headers={"Authorization": f"Bearer {role_token}"},
+            ).status_code
+            == 403
+        )
+        assert (
+            client.get(
+                "/api/tenants/",
+                headers={"Authorization": f"Bearer {role_token}"},
+            ).status_code
+            == 403
+        )
+        assert (
+            client.post(
+                "/api/plans/",
+                json={"name": "test"},
+                headers={"Authorization": f"Bearer {role_token}"},
+            ).status_code
+            == 403
+        )
 
-    # Valid JWT Bearer extracts tenant_id, user_id, and role
-    token = jwt.encode(
-        {"sub": "user-42", "tenant_id": tenant_id, "role": "admin"},
-        settings.JWT_SECRET_KEY,
-        algorithm=settings.JWT_ALGORITHM,
+    # Tenant owner can read plans, platform_admin can write plans
+    assert (
+        client.get(
+            "/api/plans/",
+            headers={"Authorization": f"Bearer {owner_token}"},
+        ).status_code
+        == 200
     )
-    res_jwt = client.get(
+    assert (
+        client.post(
+            "/api/plans/",
+            json={"name": "pro"},
+            headers={"Authorization": f"Bearer {admin_token}"},
+        ).status_code
+        == 200
+    )
+
+    # Customer cannot access tenant panel routes (403)
+    for customer_forbidden_path in (
         "/api/patients/",
-        headers={"Authorization": f"Bearer {token}"},
-    )
-    assert res_jwt.status_code == 200
-    assert res_jwt.json()["x_tenant_id"] == tenant_id
-    assert res_jwt.json()["x_user_id"] == "user-42"
-    assert res_jwt.json()["x_user_role"] == "admin"
+        "/api/appointments/",
+        "/api/services/",
+        "/api/dispatches/",
+    ):
+        res = client.get(
+            customer_forbidden_path,
+            headers={
+                "Authorization": f"Bearer {customer_token}",
+                "X-Tenant-ID": tenant_id,
+            },
+        )
+        assert res.status_code == 403
 
-    # Spoofed X-Tenant-ID mismatching JWT claim -> 403
+    # Tenant owner spoofing another tenant -> 403
     res_spoof = client.get(
         "/api/patients/",
         headers={
-            "Authorization": f"Bearer {token}",
+            "Authorization": f"Bearer {owner_token}",
             "X-Tenant-ID": other_tenant,
         },
     )
     assert res_spoof.status_code == 403
 
-    # Invalid JWT -> 401
-    res_bad_jwt = client.get(
-        "/api/patients/",
-        headers={"Authorization": "Bearer not.a.valid.jwt"},
+    # Unauthenticated on protected route -> 401; malformed JWT -> 401
+    assert client.get("/api/patients/").status_code == 401
+    assert (
+        client.get(
+            "/api/patients/",
+            headers={"Authorization": "Bearer not.a.valid.jwt"},
+        ).status_code
+        == 401
     )
-    assert res_bad_jwt.status_code == 401
+
+    # Auth public routes work anonymously and /api/auth/me requires JWT
+    assert client.post("/api/auth/otp/request/", json={"phone": "09120000000"}).status_code == 200
+    assert client.get("/api/auth/me/").status_code == 401
+    assert (
+        client.get(
+            "/api/auth/me/",
+            headers={"Authorization": f"Bearer {customer_token}"},
+        ).status_code
+        == 200
+    )
 
 
 def test_upstream_unavailable_and_unknown_route_errors(gateway_client):
     client, _ = gateway_client
     tenant_id = str(uuid.uuid4())
+    owner_token = _make_token(role="tenant_owner", tenant_id=tenant_id)
 
     # Unknown route -> 404
     res_404 = client.get("/api/nonexistent/")
@@ -192,7 +315,7 @@ def test_upstream_unavailable_and_unknown_route_errors(gateway_client):
     # Upstream unreachable -> 502 Bad Gateway
     res_502 = client.get(
         "/api/dispatches/down",
-        headers={"X-Tenant-ID": tenant_id},
+        headers={"Authorization": f"Bearer {owner_token}"},
     )
     assert res_502.status_code == 502
     assert "notification-service" in res_502.json()["detail"]
@@ -200,7 +323,7 @@ def test_upstream_unavailable_and_unknown_route_errors(gateway_client):
     # Upstream timeout -> 504 Gateway Timeout
     res_504 = client.get(
         "/api/patients/timeout",
-        headers={"X-Tenant-ID": tenant_id},
+        headers={"Authorization": f"Bearer {owner_token}"},
     )
     assert res_504.status_code == 504
     assert "retention-engine-service" in res_504.json()["detail"]
@@ -215,21 +338,29 @@ def test_gateway_activity_logs_recorded_and_filterable(gateway_client, tmp_path)
     tenant_b = str(uuid.uuid4())
     corr_a = str(uuid.uuid4())
 
+    admin_token = _make_token(role="platform_admin")
+    owner_a = _make_token(role="tenant_owner", tenant_id=tenant_a)
+    owner_b = _make_token(role="tenant_owner", tenant_id=tenant_b)
+
     client.get(
         "/api/patients/",
-        headers={"X-Tenant-ID": tenant_a, "X-Correlation-ID": corr_a},
+        headers={"Authorization": f"Bearer {owner_a}", "X-Correlation-ID": corr_a},
     )
     client.get(
         "/api/dispatches/",
-        headers={"X-Tenant-ID": tenant_b},
+        headers={"Authorization": f"Bearer {owner_b}"},
     )
 
-    res_all = client.get("/api/gateway/activity-logs/")
+    res_all = client.get(
+        "/api/gateway/activity-logs/",
+        headers={"Authorization": f"Bearer {admin_token}"},
+    )
     assert res_all.status_code == 200
     assert res_all.json()["count"] == 2
 
     res_filtered = client.get(
-        f"/api/gateway/activity-logs/?tenant_id={tenant_a}&target_service=retention-engine-service"
+        f"/api/gateway/activity-logs/?tenant_id={tenant_a}&target_service=retention-engine-service",
+        headers={"Authorization": f"Bearer {admin_token}"},
     )
     assert res_filtered.status_code == 200
     assert res_filtered.json()["count"] == 1

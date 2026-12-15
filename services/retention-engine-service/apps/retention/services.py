@@ -18,15 +18,21 @@ from apps.events.contracts import (
 )
 from apps.events.publisher import publish_event
 from apps.retention.models import (
+    Appointment,
     FollowUpSchedule,
     Patient,
     RetentionRule,
     ReturnConversion,
+    Service,
 )
 
 
 class SubscriptionInactiveError(PermissionError):
     """Raised when a tenant's subscription is suspended or expired."""
+
+
+class PrepaymentRequiredError(ValueError):
+    """Raised when booking requires prepayment and prepayment_paid is False."""
 
 
 class FollowUpNotFoundError(LookupError):
@@ -206,10 +212,49 @@ def process_due_schedules(
 
             transaction.on_commit(_publish_all)
 
+        # Auto-drop expired no_show recovery reminders so no further messages are sent
+        expired_no_shows = list(
+            FollowUpSchedule.unscoped.select_for_update()
+            .filter(
+                is_no_show_recovery=True,
+                status__in=[
+                    FollowUpSchedule.Status.QUEUED,
+                    FollowUpSchedule.Status.SENT,
+                ],
+                expires_at__isnull=False,
+                expires_at__lte=cutoff,
+            )
+            .filter(tenant_id=tenant_id)
+            if tenant_id is not None
+            else FollowUpSchedule.unscoped.select_for_update().filter(
+                is_no_show_recovery=True,
+                status__in=[
+                    FollowUpSchedule.Status.QUEUED,
+                    FollowUpSchedule.Status.SENT,
+                ],
+                expires_at__isnull=False,
+                expires_at__lte=cutoff,
+            )
+        )
+        dropped_count = 0
+        for exp_sch in expired_no_shows:
+            exp_sch.status = FollowUpSchedule.Status.DROPPED
+            exp_sch.save(update_fields=["status", "updated_at"])
+            dropped_count += 1
+            record_activity(
+                tenant_id=exp_sch.tenant_id,
+                actor_type=ActivityLog.ActorType.SYSTEM,
+                action="schedule.auto_dropped",
+                description="پس از عدم مراجعه مجدد در مهلت یادآور عدم حضور، وضعیت به رهاشده (dropped) تغییر یافت.",
+                correlation_id=resolved_corr,
+                metadata={"schedule_id": str(exp_sch.id)},
+            )
+
     return {
         "queued_count": len(queued_ids),
         "cancelled_opted_out_count": cancelled_count,
         "skipped_suspended_count": skipped_suspended,
+        "dropped_count": dropped_count,
         "schedule_ids": queued_ids,
     }
 
@@ -236,8 +281,11 @@ def confirm_followup_by_token(
         if schedule is None:
             raise FollowUpNotFoundError("کد پیگیری معتبر نیست یا یافت نشد.")
 
-        if schedule.status == FollowUpSchedule.Status.CANCELLED:
-            raise ValueError("این یادآور لغو شده است.")
+        if schedule.status in {
+            FollowUpSchedule.Status.CANCELLED,
+            FollowUpSchedule.Status.DROPPED,
+        }:
+            raise ValueError("این یادآور لغو یا رهاشده است.")
 
         if (
             schedule.status == FollowUpSchedule.Status.CONVERTED
@@ -335,3 +383,219 @@ def compute_tenant_roi(tenant_id) -> dict:
         "net_profit": str(net_profit),
         "roi_percent": roi_percent,
     }
+
+
+def book_appointment(
+    *,
+    tenant_id,
+    service: Service,
+    patient_phone: str,
+    patient_name: str,
+    scheduled_at,
+    prepayment_paid: bool = False,
+    payment_ref: str = "",
+    notes: str = "",
+    correlation_id=None,
+) -> Appointment:
+    """Book a customer appointment while enforcing tenant subscription and prepayment rules."""
+    operational, reason = is_subscription_operational(tenant_id)
+    if not operational:
+        raise SubscriptionInactiveError(reason)
+
+    if str(service.tenant_id) != str(tenant_id) or not service.is_active:
+        raise ValueError("سرویس انتخاب‌شده معتبر یا فعال نیست.")
+
+    snap = TenantSnapshot.objects.filter(tenant_id=tenant_id).first()
+    prepay_amount = Decimal("0.00")
+    if snap is not None and snap.requires_prepayment:
+        if not prepayment_paid:
+            raise PrepaymentRequiredError(
+                "این سازمان نیازمند پیش‌پرداخت است؛ لطفاً ابتدا پیش‌پرداخت را انجام دهید."
+            )
+        prepay_amount = snap.prepayment_amount
+
+    resolved_corr = correlation_id or get_current_correlation_id() or uuid.uuid4()
+
+    with transaction.atomic():
+        Patient.unscoped.get_or_create(
+            tenant_id=tenant_id,
+            phone=patient_phone,
+            defaults={"full_name": patient_name},
+        )
+        appointment = Appointment.unscoped.create(
+            tenant_id=tenant_id,
+            patient_phone=patient_phone,
+            patient_name=patient_name,
+            service=service,
+            scheduled_at=scheduled_at,
+            status=Appointment.Status.BOOKED,
+            prepayment_paid=prepayment_paid,
+            prepayment_amount=prepay_amount,
+            payment_ref=payment_ref,
+            notes=notes,
+        )
+        record_activity(
+            tenant_id=tenant_id,
+            actor_type=ActivityLog.ActorType.PATIENT,
+            actor_id=patient_phone,
+            action="appointment.booked",
+            description=f"نوبت جدید برای «{service.title}» ثبت شد.",
+            correlation_id=resolved_corr,
+            metadata={
+                "appointment_id": str(appointment.id),
+                "service_id": str(service.id),
+                "prepayment_paid": prepayment_paid,
+            },
+        )
+    return appointment
+
+
+def update_appointment_status(
+    *,
+    appointment: Appointment,
+    new_status: str,
+    no_show_expire_days: int = 7,
+    correlation_id=None,
+) -> tuple[Appointment, FollowUpSchedule | None]:
+    """
+    Transition appointment status and trigger automated retention workflows:
+    - completed -> creates FollowUpSchedule based on service.default_followup_days
+    - no_show -> creates immediate recovery FollowUpSchedule with discount_code & publishes retention.reminder_due
+    """
+    operational, reason = is_subscription_operational(appointment.tenant_id)
+    if not operational and new_status in {
+        Appointment.Status.COMPLETED,
+        Appointment.Status.NO_SHOW,
+    }:
+        raise SubscriptionInactiveError(reason)
+
+    resolved_corr = correlation_id or get_current_correlation_id() or uuid.uuid4()
+    now = timezone.now()
+    created_schedule: FollowUpSchedule | None = None
+
+    with transaction.atomic():
+        appointment.status = new_status
+        appointment.save(update_fields=["status", "updated_at"])
+
+        patient, _ = Patient.unscoped.get_or_create(
+            tenant_id=appointment.tenant_id,
+            phone=appointment.patient_phone,
+            defaults={"full_name": appointment.patient_name},
+        )
+
+        if new_status == Appointment.Status.COMPLETED and not patient.opted_out:
+            rule, _ = RetentionRule.unscoped.get_or_create(
+                tenant_id=appointment.tenant_id,
+                title=f"پیگیری {appointment.service.title}",
+                defaults={
+                    "category": RetentionRule.Category.POST_VISIT,
+                    "trigger_after_days": appointment.service.default_followup_days,
+                    "discount_code_prefix": "DRF",
+                    "is_active": True,
+                },
+            )
+            created_schedule = FollowUpSchedule.unscoped.create(
+                tenant_id=appointment.tenant_id,
+                patient=patient,
+                rule=rule,
+                source_appointment=appointment,
+                visit_date=now,
+                scheduled_for=now
+                + timedelta(days=appointment.service.default_followup_days),
+                status=FollowUpSchedule.Status.PENDING,
+            )
+            record_activity(
+                tenant_id=appointment.tenant_id,
+                actor_type=ActivityLog.ActorType.USER,
+                action="appointment.completed.followup_created",
+                description=f"نوبت انجام شد و یادآور +{appointment.service.default_followup_days} روز ساخته شد.",
+                correlation_id=resolved_corr,
+                metadata={
+                    "appointment_id": str(appointment.id),
+                    "schedule_id": str(created_schedule.id),
+                    "token_code": created_schedule.token_code,
+                },
+            )
+
+        elif new_status == Appointment.Status.NO_SHOW and not patient.opted_out:
+            rule, _ = RetentionRule.unscoped.get_or_create(
+                tenant_id=appointment.tenant_id,
+                title="یادآور جبرانی عدم حضور",
+                defaults={
+                    "category": RetentionRule.Category.OTHER,
+                    "trigger_after_days": 0,
+                    "discount_code_prefix": "COMEBACK",
+                    "template_code": "no_show_recovery",
+                    "is_active": True,
+                },
+            )
+            created_schedule = FollowUpSchedule.unscoped.create(
+                tenant_id=appointment.tenant_id,
+                patient=patient,
+                rule=rule,
+                source_appointment=appointment,
+                visit_date=appointment.scheduled_at,
+                scheduled_for=now,
+                status=FollowUpSchedule.Status.QUEUED,
+                is_no_show_recovery=True,
+                expires_at=now + timedelta(days=no_show_expire_days),
+            )
+            snap = TenantSnapshot.objects.filter(
+                tenant_id=appointment.tenant_id
+            ).first()
+            clinic_name = snap.tenant_name if snap else ""
+            payload = build_reminder_due_payload(
+                created_schedule, clinic_name=clinic_name
+            )
+            t_id = appointment.tenant_id
+            transaction.on_commit(
+                lambda: publish_event(
+                    event_type=RETENTION_REMINDER_DUE,
+                    tenant_id=t_id,
+                    payload=payload,
+                    correlation_id=resolved_corr,
+                )
+            )
+            record_activity(
+                tenant_id=appointment.tenant_id,
+                actor_type=ActivityLog.ActorType.SYSTEM,
+                action="appointment.no_show.recovery_queued",
+                description="عدم حضور ثبت شد و یادآور فوری با کد تخفیف ارسال گردید.",
+                correlation_id=resolved_corr,
+                metadata={
+                    "appointment_id": str(appointment.id),
+                    "schedule_id": str(created_schedule.id),
+                    "discount_code": created_schedule.discount_code,
+                    "token_code": created_schedule.token_code,
+                },
+            )
+        else:
+            record_activity(
+                tenant_id=appointment.tenant_id,
+                actor_type=ActivityLog.ActorType.USER,
+                action=f"appointment.{new_status}",
+                description=f"وضعیت نوبت به {new_status} تغییر یافت.",
+                correlation_id=resolved_corr,
+                metadata={"appointment_id": str(appointment.id)},
+            )
+
+    return appointment, created_schedule
+
+
+def mark_schedule_dropped(
+    schedule: FollowUpSchedule, *, correlation_id=None
+) -> FollowUpSchedule:
+    """Explicitly mark a follow-up schedule as dropped so no further messages are sent."""
+    resolved_corr = correlation_id or get_current_correlation_id() or uuid.uuid4()
+    with transaction.atomic():
+        schedule.status = FollowUpSchedule.Status.DROPPED
+        schedule.save(update_fields=["status", "updated_at"])
+        record_activity(
+            tenant_id=schedule.tenant_id,
+            actor_type=ActivityLog.ActorType.USER,
+            action="schedule.dropped",
+            description="مراجع پس از یادآور مراجعه نکرد و وضعیت به رهاشده (dropped) تغییر یافت.",
+            correlation_id=resolved_corr,
+            metadata={"schedule_id": str(schedule.id), "token_code": schedule.token_code},
+        )
+    return schedule

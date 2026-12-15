@@ -14,6 +14,11 @@ class Tenant(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     name = models.CharField(max_length=255)
     slug = models.SlugField(max_length=120, unique=True)
+    business_category = models.CharField(max_length=64, default="clinic")
+    requires_prepayment = models.BooleanField(default=False)
+    prepayment_amount = models.DecimalField(
+        max_digits=12, decimal_places=2, default=0
+    )
     timezone = models.CharField(max_length=64, default="Asia/Tehran")
     locale = models.CharField(max_length=16, default="fa-IR")
     is_active = models.BooleanField(default=True, db_index=True)

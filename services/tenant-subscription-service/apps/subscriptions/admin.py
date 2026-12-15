@@ -1,5 +1,5 @@
 from django.contrib import admin
-from apps.subscriptions.models import Subscription, SubscriptionPlan
+from apps.subscriptions.models import PaymentTransaction, Subscription, SubscriptionPlan
 
 
 @admin.register(SubscriptionPlan)
@@ -17,3 +17,13 @@ class SubscriptionAdmin(admin.ModelAdmin):
 
     def get_queryset(self, request):
         return Subscription.unscoped.all()
+
+
+@admin.register(PaymentTransaction)
+class PaymentTransactionAdmin(admin.ModelAdmin):
+    list_display = ("gateway_ref", "tenant_id", "transaction_type", "amount", "status", "created_at")
+    list_filter = ("transaction_type", "status")
+    search_fields = ("gateway_ref", "tenant_id", "reference_id")
+
+    def get_queryset(self, request):
+        return PaymentTransaction.unscoped.all()

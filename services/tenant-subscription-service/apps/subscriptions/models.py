@@ -99,3 +99,57 @@ class Subscription(TenantScopedModel):
 
     def __str__(self) -> str:
         return f"Subscription<{self.tenant_id}> {self.plan.code} [{self.status}]"
+
+
+def _generate_gateway_ref() -> str:
+    return f"SIM-{uuid.uuid4().hex[:12].upper()}"
+
+
+class PaymentTransaction(TenantScopedModel):
+    """Simulated payment transaction for subscriptions or appointment prepayments."""
+
+    class TransactionType(models.TextChoices):
+        SUBSCRIPTION = "subscription", "خرید یا تمدید اشتراک"
+        APPOINTMENT_PREPAYMENT = "appointment_prepayment", "پیش‌پرداخت نوبت"
+
+    class Status(models.TextChoices):
+        PENDING = "pending", "در انتظار"
+        SUCCESS = "success", "موفق"
+        FAILED = "failed", "ناموفق"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    transaction_type = models.CharField(
+        max_length=32,
+        choices=TransactionType.choices,
+        default=TransactionType.SUBSCRIPTION,
+        db_index=True,
+    )
+    subscription = models.ForeignKey(
+        Subscription,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="payments",
+    )
+    reference_id = models.CharField(max_length=64, blank=True, default="")
+    amount = models.DecimalField(max_digits=14, decimal_places=2, default=0)
+    status = models.CharField(
+        max_length=20,
+        choices=Status.choices,
+        default=Status.PENDING,
+        db_index=True,
+    )
+    gateway_ref = models.CharField(
+        max_length=64, unique=True, default=_generate_gateway_ref
+    )
+    metadata_json = models.JSONField(default=dict, blank=True)
+
+    class Meta:
+        db_table = "payment_transactions"
+        ordering = ["-created_at"]
+        indexes = [
+            models.Index(fields=["tenant_id", "transaction_type", "status"]),
+        ]
+
+    def __str__(self) -> str:
+        return f"Payment<{self.gateway_ref}> {self.transaction_type} [{self.status}]"

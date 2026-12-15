@@ -5,6 +5,7 @@ from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.response import Response
+from rest_framework.views import APIView
 
 from apps.core.context import get_current_correlation_id
 from apps.core.models import ActivityLog, record_activity
@@ -161,3 +162,135 @@ class SubscriptionViewSet(viewsets.ModelViewSet):
             )
 
         return Response(self.get_serializer(sub).data, status=status.HTTP_200_OK)
+
+
+class SimulatePaymentView(APIView):
+    """Simulate payment gateway result (success | failed) for subscriptions or prepayments."""
+
+    authentication_classes = []
+    permission_classes = []
+
+    def post(self, request):
+        from datetime import timedelta
+        from django.utils import timezone
+        from apps.subscriptions.models import PaymentTransaction
+        from apps.subscriptions.serializers import (
+            PaymentTransactionSerializer,
+            SimulatePaymentSerializer,
+        )
+        from apps.tenants.models import Tenant
+
+        serializer = SimulatePaymentSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+
+        tenant_id = getattr(request, "tenant_id", None) or data.get("tenant_id")
+        if tenant_id is None:
+            return Response(
+                {"detail": "شناسه مستأجر (X-Tenant-ID یا tenant_id) الزامی است."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        tenant = Tenant.objects.filter(id=tenant_id, is_active=True).first()
+        if tenant is None:
+            return Response(
+                {"detail": "سازمان انتخاب‌شده یافت نشد یا غیرفعال است."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        tx_type = data["transaction_type"]
+        sim_status = data["status"]
+        amount = data["amount"]
+        correlation_id = getattr(
+            request, "correlation_id", get_current_correlation_id()
+        )
+
+        sub = None
+        if tx_type == PaymentTransaction.TransactionType.SUBSCRIPTION:
+            if data.get("subscription_id"):
+                sub = (
+                    Subscription.unscoped.filter(
+                        id=data["subscription_id"], tenant_id=tenant.id
+                    )
+                    .select_related("plan")
+                    .first()
+                )
+            elif data.get("plan_id"):
+                plan = SubscriptionPlan.objects.filter(
+                    id=data["plan_id"], is_active=True
+                ).first()
+                if plan is None:
+                    return Response(
+                        {"detail": "پلن انتخاب‌شده یافت نشد یا غیرفعال است."},
+                        status=status.HTTP_404_NOT_FOUND,
+                    )
+                now = timezone.now()
+                sub = Subscription.unscoped.create(
+                    tenant_id=tenant.id,
+                    plan=plan,
+                    status=Subscription.Status.TRIAL,
+                    starts_at=now,
+                    ends_at=now + timedelta(days=data.get("duration_days", 30)),
+                )
+                if amount == 0:
+                    amount = plan.monthly_price
+            else:
+                sub = (
+                    Subscription.unscoped.filter(tenant_id=tenant.id)
+                    .select_related("plan")
+                    .order_by("-starts_at")
+                    .first()
+                )
+
+            if sub is None:
+                return Response(
+                    {"detail": "اشتراک یا پلنی برای پرداخت یافت نشد."},
+                    status=status.HTTP_404_NOT_FOUND,
+                )
+
+        with transaction.atomic():
+            tx = PaymentTransaction.unscoped.create(
+                tenant_id=tenant.id,
+                transaction_type=tx_type,
+                subscription=sub,
+                reference_id=data.get("reference_id", ""),
+                amount=amount,
+                status=sim_status,
+                metadata_json={"simulated": True},
+            )
+
+            if (
+                tx_type == PaymentTransaction.TransactionType.SUBSCRIPTION
+                and sim_status == PaymentTransaction.Status.SUCCESS
+                and sub is not None
+            ):
+                sub.activate(duration_days=data.get("duration_days", 30))
+                payload = build_subscription_activated_payload(sub)
+                transaction.on_commit(
+                    lambda: publish_event(
+                        event_type=SUBSCRIPTION_ACTIVATED,
+                        tenant_id=tenant.id,
+                        payload=payload,
+                        correlation_id=correlation_id,
+                    )
+                )
+
+            record_activity(
+                tenant_id=tenant.id,
+                actor_type=ActivityLog.ActorType.USER,
+                action=f"payment.{sim_status}",
+                description=f"تراکنش شبیه‌سازی‌شده ({tx_type}) با وضعیت {sim_status} ثبت شد.",
+                correlation_id=correlation_id,
+                metadata={
+                    "transaction_id": str(tx.id),
+                    "gateway_ref": tx.gateway_ref,
+                    "amount": str(tx.amount),
+                    "transaction_type": tx_type,
+                },
+            )
+
+        response_payload = {
+            "transaction": PaymentTransactionSerializer(tx).data,
+            "subscription": SubscriptionSerializer(sub).data if sub is not None else None,
+        }
+        return Response(response_payload, status=status.HTTP_201_CREATED)

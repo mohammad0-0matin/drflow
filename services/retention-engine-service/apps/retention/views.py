@@ -10,23 +10,37 @@ from rest_framework.views import APIView
 from apps.core.context import get_current_correlation_id
 from apps.core.models import ActivityLog, TenantSnapshot, record_activity
 from apps.core.permissions import RequireValidTenant
-from apps.retention.models import FollowUpSchedule, Patient, RetentionRule
+from apps.retention.models import (
+    Appointment,
+    FollowUpSchedule,
+    Patient,
+    RetentionRule,
+    Service,
+)
 from apps.retention.serializers import (
+    AppointmentBookSerializer,
+    AppointmentSerializer,
+    AppointmentStatusUpdateSerializer,
     FollowUpScheduleSerializer,
     PatientSerializer,
     PublicFollowUpConfirmSerializer,
     RegisterVisitSerializer,
     RetentionRuleSerializer,
     ReturnConversionSerializer,
+    ServiceSerializer,
 )
 from apps.retention.services import (
     AlreadyConvertedError,
     FollowUpNotFoundError,
+    PrepaymentRequiredError,
     SubscriptionInactiveError,
+    book_appointment,
     compute_tenant_roi,
     confirm_followup_by_token,
+    mark_schedule_dropped,
     process_due_schedules,
     register_visit_schedules,
+    update_appointment_status,
 )
 
 
@@ -192,6 +206,17 @@ class FollowUpScheduleViewSet(_TenantMutationMixin, viewsets.ModelViewSet):
             return Response({"detail": str(exc)}, status=status.HTTP_403_FORBIDDEN)
         return Response(result, status=status.HTTP_200_OK)
 
+    @action(detail=True, methods=["post"], url_path="mark-dropped")
+    def mark_dropped(self, request, pk=None):
+        schedule = self.get_object()
+        updated = mark_schedule_dropped(
+            schedule,
+            correlation_id=getattr(
+                request, "correlation_id", get_current_correlation_id()
+            ),
+        )
+        return Response(self.get_serializer(updated).data, status=status.HTTP_200_OK)
+
 
 class RegisterVisitView(APIView):
     """Register a patient visit and generate FollowUpSchedule(s) from active RetentionRules."""
@@ -331,3 +356,198 @@ class ROIAnalyticsView(APIView):
     def get(self, request):
         metrics = compute_tenant_roi(request.tenant_id)
         return Response(metrics, status=status.HTTP_200_OK)
+
+
+class ServiceViewSet(_TenantMutationMixin, viewsets.ModelViewSet):
+    """Tenant-isolated CRUD for bookable clinic/business Services."""
+
+    serializer_class = ServiceSerializer
+    permission_classes = [RequireValidTenant]
+
+    def get_queryset(self):
+        return Service.objects.for_tenant(self.request.tenant_id)
+
+    def perform_create(self, serializer):
+        self._assert_no_tenant_mismatch()
+        service = serializer.save(tenant_id=self.request.tenant_id)
+        record_activity(
+            tenant_id=self.request.tenant_id,
+            actor_type=ActivityLog.ActorType.ADMIN,
+            action="service.created",
+            description=f"خدمت «{service.title}» تعریف شد.",
+            correlation_id=getattr(self.request, "correlation_id", None),
+            metadata={"service_id": str(service.id), "price": str(service.price)},
+        )
+
+
+class AppointmentViewSet(_TenantMutationMixin, viewsets.ReadOnlyModelViewSet):
+    """Tenant-isolated Appointment list/retrieve + status transitions."""
+
+    serializer_class = AppointmentSerializer
+    permission_classes = [RequireValidTenant]
+
+    def get_queryset(self):
+        qs = Appointment.objects.for_tenant(self.request.tenant_id).select_related(
+            "service"
+        )
+        status_filter = self.request.query_params.get("status")
+        if status_filter:
+            qs = qs.filter(status=status_filter)
+        return qs
+
+    @action(detail=True, methods=["post"], url_path="status")
+    def update_status(self, request, pk=None):
+        appointment = self.get_object()
+        serializer = AppointmentStatusUpdateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        new_status = serializer.validated_data["status"]
+        expire_days = serializer.validated_data.get("no_show_expire_days", 7)
+
+        try:
+            updated_appt, created_schedule = update_appointment_status(
+                appointment=appointment,
+                new_status=new_status,
+                no_show_expire_days=expire_days,
+                correlation_id=getattr(request, "correlation_id", None),
+            )
+        except SubscriptionInactiveError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_403_FORBIDDEN)
+
+        return Response(
+            {
+                "appointment": AppointmentSerializer(updated_appt).data,
+                "followup_schedule": (
+                    FollowUpScheduleSerializer(created_schedule).data
+                    if created_schedule is not None
+                    else None
+                ),
+            },
+            status=status.HTTP_200_OK,
+        )
+
+
+class AppointmentBookView(APIView):
+    """Customer/public booking endpoint enforcing prepayment and subscription state."""
+
+    authentication_classes = []
+    permission_classes = []
+
+    def post(self, request):
+        serializer = AppointmentBookSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+
+        tenant_id = getattr(request, "tenant_id", None) or data.get("tenant_id")
+        if tenant_id is None:
+            return Response(
+                {"detail": "شناسه سازمان (tenant_id یا X-Tenant-ID) الزامی است."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        patient_phone = (
+            request.headers.get("X-User-Phone", "").strip()
+            or (data.get("patient_phone") or "").strip()
+        )
+        if not patient_phone:
+            return Response(
+                {"detail": "شماره تماس مراجع (patient_phone) الزامی است."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        service = (
+            Service.unscoped.filter(id=data["service_id"], tenant_id=tenant_id)
+            .first()
+        )
+        if service is None:
+            return Response(
+                {"detail": "سرویس انتخاب‌شده در این سازمان یافت نشد."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        try:
+            appointment = book_appointment(
+                tenant_id=tenant_id,
+                service=service,
+                patient_phone=patient_phone,
+                patient_name=data["patient_name"].strip(),
+                scheduled_at=data["scheduled_at"],
+                prepayment_paid=data.get("prepayment_paid", False),
+                payment_ref=data.get("payment_ref", ""),
+                notes=data.get("notes", ""),
+                correlation_id=getattr(request, "correlation_id", None),
+            )
+        except SubscriptionInactiveError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_403_FORBIDDEN)
+        except PrepaymentRequiredError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_402_PAYMENT_REQUIRED)
+        except ValueError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+
+        return Response(
+            AppointmentSerializer(appointment).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class MyAppointmentsView(APIView):
+    """Customer view listing all appointments matching the authenticated phone."""
+
+    authentication_classes = []
+    permission_classes = []
+
+    def get(self, request):
+        phone = (
+            request.headers.get("X-User-Phone", "").strip()
+            or request.query_params.get("phone", "").strip()
+        )
+        if not phone:
+            return Response(
+                {"detail": "شماره تماس کاربر برای مشاهده نوبت‌ها الزامی است."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        qs = Appointment.unscoped.filter(patient_phone=phone).select_related("service")
+        return Response(
+            {
+                "count": qs.count(),
+                "results": AppointmentSerializer(qs, many=True).data,
+            },
+            status=status.HTTP_200_OK,
+        )
+
+
+class PublicTenantListView(APIView):
+    """Public directory of active tenants synced via RabbitMQ TenantSnapshots."""
+
+    authentication_classes = []
+    permission_classes = []
+
+    def get(self, request):
+        snaps = TenantSnapshot.objects.filter(is_active=True).order_by("tenant_name")
+        results = [
+            {
+                "tenant_id": str(s.tenant_id),
+                "tenant_name": s.tenant_name,
+                "slug": s.slug,
+                "business_category": s.business_category,
+                "requires_prepayment": s.requires_prepayment,
+                "prepayment_amount": str(s.prepayment_amount),
+                "subscription_status": s.subscription_status,
+            }
+            for s in snaps
+        ]
+        return Response({"count": len(results), "results": results}, status=status.HTTP_200_OK)
+
+
+class PublicTenantServicesView(APIView):
+    """Public list of active bookable services for a given tenant_id."""
+
+    authentication_classes = []
+    permission_classes = []
+
+    def get(self, request, tenant_id):
+        qs = Service.unscoped.filter(tenant_id=tenant_id, is_active=True)
+        return Response(
+            {"count": qs.count(), "results": ServiceSerializer(qs, many=True).data},
+            status=status.HTTP_200_OK,
+        )

@@ -117,6 +117,9 @@ def _handle_tenant_created(
         defaults={
             "tenant_name": payload.get("tenant_name", ""),
             "slug": payload.get("slug", ""),
+            "business_category": payload.get("business_category", "clinic"),
+            "requires_prepayment": bool(payload.get("requires_prepayment", False)),
+            "prepayment_amount": payload.get("prepayment_amount") or "0",
             "is_active": is_active,
         },
     )

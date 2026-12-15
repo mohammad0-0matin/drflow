@@ -22,6 +22,7 @@ class TenantIdentity:
     tenant_id: str | None
     user_id: str | None = None
     role: str | None = None
+    phone: str | None = None
     auth_source: str = "none"
 
 
@@ -34,9 +35,14 @@ def _validate_uuid(raw_value: str, label: str) -> str:
         ) from exc
 
 
-def resolve_identity(request: Request, *, require_tenant: bool) -> TenantIdentity:
+def resolve_identity(
+    request: Request,
+    *,
+    require_tenant: bool,
+    require_auth: bool = False,
+) -> TenantIdentity:
     """
-    Resolve tenant_id from verified JWT Bearer token or X-Tenant-ID header.
+    Resolve tenant_id and user claims from verified JWT Bearer token or X-Tenant-ID header.
     Prevents spoofing when both JWT and X-Tenant-ID are provided.
     """
     auth_header = request.headers.get("Authorization", "").strip()
@@ -86,11 +92,12 @@ def resolve_identity(request: Request, *, require_tenant: bool) -> TenantIdentit
         return TenantIdentity(
             tenant_id=resolved_tenant,
             user_id=str(claims.get("sub") or claims.get("user_id") or "") or None,
-            role=str(claims.get("role") or "") or None,
+            role=str(claims.get("role") or "").strip() or None,
+            phone=str(claims.get("phone") or "").strip() or None,
             auth_source="jwt",
         )
 
-    if require_tenant and settings.GATEWAY_REQUIRE_JWT:
+    if require_auth or (require_tenant and settings.GATEWAY_REQUIRE_JWT):
         raise GatewayAuthError(
             "احراز هویت با توکن Bearer برای دسترسی به این مسیر الزامی است.",
             status_code=401,
@@ -106,3 +113,22 @@ def resolve_identity(request: Request, *, require_tenant: bool) -> TenantIdentit
         tenant_id=header_tenant_id,
         auth_source="header" if header_tenant_id else "anonymous",
     )
+
+
+def require_roles(
+    identity: TenantIdentity,
+    allowed_roles: frozenset[str] | set[str] | None,
+) -> None:
+    """Enforce RBAC policy against decoded JWT identity."""
+    if not allowed_roles:
+        return
+    if identity.auth_source != "jwt":
+        raise GatewayAuthError(
+            "احراز هویت با توکن Bearer برای دسترسی به این مسیر الزامی است.",
+            status_code=401,
+        )
+    if not identity.role or identity.role not in allowed_roles:
+        raise GatewayAuthError(
+            "شما دسترسی لازم برای این بخش را ندارید.",
+            status_code=403,
+        )

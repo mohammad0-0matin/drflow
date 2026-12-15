@@ -74,6 +74,9 @@ class TenantSnapshot(models.Model):
     tenant_id = models.UUIDField(primary_key=True)
     tenant_name = models.CharField(max_length=255, blank=True, default="")
     slug = models.CharField(max_length=120, blank=True, default="")
+    business_category = models.CharField(max_length=64, blank=True, default="clinic")
+    requires_prepayment = models.BooleanField(default=False)
+    prepayment_amount = models.DecimalField(max_digits=12, decimal_places=2, default=0)
     is_active = models.BooleanField(default=True, db_index=True)
     subscription_status = models.CharField(
         max_length=32,
