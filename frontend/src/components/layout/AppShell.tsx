@@ -56,9 +56,9 @@ export function AppShell({ currentPath, children }: AppShellProps) {
       : "حساب کاربری";
 
   return (
-    <div className="min-h-screen bg-background text-foreground" dir="rtl">
-      <header className="sticky top-0 z-30 border-b border-border bg-card/95 backdrop-blur">
-        <div className="mx-auto flex max-w-[1440px] flex-col gap-3 px-4 py-3.5 sm:px-6 xl:flex-row xl:items-center xl:justify-between">
+    <div className="min-h-screen w-full max-w-full overflow-x-hidden bg-background text-foreground" dir="rtl">
+      <header className="sticky top-0 z-30 w-full max-w-full border-b border-border bg-card/95 backdrop-blur">
+        <div className="mx-auto flex w-full max-w-[1440px] min-w-0 flex-col gap-3 px-4 py-3.5 sm:px-6 xl:flex-row xl:items-center xl:justify-between">
           <div className="flex items-center justify-between gap-3 shrink-0">
             <button
               type="button"
@@ -84,7 +84,7 @@ export function AppShell({ currentPath, children }: AppShellProps) {
             </button>
           </div>
 
-          <nav className="flex flex-wrap items-center gap-1.5 xl:flex-nowrap">
+          <nav className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5">
             <Button
               size="sm"
               variant={currentPath === "/" ? "secondary" : "ghost"}
@@ -262,7 +262,7 @@ export function AppShell({ currentPath, children }: AppShellProps) {
         </div>
       )}
 
-      <main className="mx-auto max-w-[1440px] px-4 py-8 sm:px-6">{children}</main>
+      <main className="mx-auto w-full min-w-0 max-w-[1440px] px-4 py-8 sm:px-6">{children}</main>
 
       <ProfileModal open={profileOpen} onClose={() => setProfileOpen(false)} />
     </div>

@@ -351,7 +351,7 @@ export function PlatformAdminPage({ currentPath }: { currentPath: string }) {
               </CardDescription>
             </CardHeader>
             <CardContent className="flex flex-col gap-4">
-              <div className="overflow-x-auto">
+              <div className="w-full overflow-x-auto">
                 <table className="w-full text-right text-sm">
                   <thead>
                     <tr className="border-b border-border text-xs text-muted-foreground">

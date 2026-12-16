@@ -320,14 +320,14 @@ export function WeeklyAppointmentsView({
             </div>
 
             {/* 7-Day Persian Weekly Schedule Grid */}
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-7">
+            <div className="grid w-full min-w-0 grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-7">
               {weekDays.map((day) => {
                 const dayAppts = appointmentsByDay[day.key] || [];
                 const isToday = day.key === todayKey;
                 return (
                   <div
                     key={day.key}
-                    className={`flex min-h-[240px] flex-col rounded-xl border p-3 ${
+                    className={`flex min-h-[240px] min-w-0 flex-col rounded-xl border p-3 ${
                       isToday
                         ? "border-primary bg-primary/5"
                         : "border-border bg-card"
@@ -418,7 +418,7 @@ export function WeeklyAppointmentsView({
             </div>
           </>
         ) : (
-          <div className="overflow-x-auto">
+          <div className="w-full overflow-x-auto">
             <table className="w-full text-right text-sm">
               <thead>
                 <tr className="border-b border-border text-xs text-muted-foreground">
