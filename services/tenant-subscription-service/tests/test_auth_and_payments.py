@@ -121,6 +121,24 @@ class DualAuthAndPaymentTests(APITestCase):
         self.assertFalse(res_me.json()["is_platform_admin"])
         self.assertIsNone(res_me.json()["tenant_id"])
 
+        # 6. PATCH /api/auth/me/ updates full_name and password
+        res_patch_me = self.client.patch(
+            "/api/auth/me/",
+            data={"full_name": "سارا رضایی", "password": "UpdatedPass99"},
+            format="json",
+            HTTP_AUTHORIZATION=f"Bearer {pw_token}",
+        )
+        self.assertEqual(res_patch_me.status_code, status.HTTP_200_OK)
+        self.assertEqual(res_patch_me.json()["user"]["full_name"], "سارا رضایی")
+        self.assertTrue(res_patch_me.json()["user"]["has_password"])
+
+        res_relogin = self.client.post(
+            "/api/auth/login/",
+            data={"phone": phone, "password": "UpdatedPass99"},
+            format="json",
+        )
+        self.assertEqual(res_relogin.status_code, status.HTTP_200_OK)
+
     def test_authenticated_user_creates_clinic_receives_new_jwt_and_reads_tenants_my(self):
         # Register regular user via OTP
         otp_req = self.client.post(

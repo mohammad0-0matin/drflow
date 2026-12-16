@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import {
   Building2,
   CalendarPlus,
@@ -12,6 +12,7 @@ import {
   Shield,
   Sun,
   TicketCheck,
+  User,
   UserX,
 } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
@@ -21,6 +22,7 @@ import { translateLabel } from "../../lib/format";
 import { navigate } from "../../lib/router";
 import { Badge, statusBadgeVariant } from "../ui/Badge";
 import { Button } from "../ui/Button";
+import { ProfileModal } from "./ProfileModal";
 
 interface AppShellProps {
   currentPath: string;
@@ -30,6 +32,7 @@ interface AppShellProps {
 export function AppShell({ currentPath, children }: AppShellProps) {
   const { theme, toggleTheme } = useTheme();
   const { user, isAuthenticated, logout } = useAuth();
+  const [profileOpen, setProfileOpen] = useState(false);
   const {
     activeTenant,
     activeSubscription,
@@ -190,14 +193,23 @@ export function AppShell({ currentPath, children }: AppShellProps) {
 
             <div className="flex items-center gap-2 rounded-xl border border-border bg-muted/40 px-2.5 py-1">
               {isAuthenticated && user && (
-                <div className="hidden items-center gap-1.5 border-l border-border pl-2.5 text-right sm:flex">
-                  <span className="whitespace-nowrap text-sm font-bold text-foreground">
+                <button
+                  type="button"
+                  onClick={() => setProfileOpen(true)}
+                  className="flex items-center gap-2 rounded-lg border-l border-border px-2 py-1 text-right transition-colors hover:bg-muted"
+                  title="پروفایل من و تنظیم رمز عبور"
+                >
+                  <User className="h-4 w-4 text-primary shrink-0" />
+                  <span className="hidden whitespace-nowrap text-sm font-bold text-foreground sm:inline">
                     {user.full_name || user.phone}
                   </span>
-                  <span className="whitespace-nowrap text-xs text-muted-foreground">
+                  <span className="hidden whitespace-nowrap text-xs text-muted-foreground md:inline">
                     / {userSubtitle}
                   </span>
-                </div>
+                  <span className="rounded-md bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary whitespace-nowrap">
+                    پروفایل من
+                  </span>
+                </button>
               )}
 
               <Button
@@ -251,6 +263,8 @@ export function AppShell({ currentPath, children }: AppShellProps) {
       )}
 
       <main className="mx-auto max-w-[1440px] px-4 py-8 sm:px-6">{children}</main>
+
+      <ProfileModal open={profileOpen} onClose={() => setProfileOpen(false)} />
     </div>
   );
 }

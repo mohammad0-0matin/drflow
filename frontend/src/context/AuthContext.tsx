@@ -39,6 +39,7 @@ interface AuthContextValue {
   }) => Promise<AuthUser>;
   loginWithPassword: (phone: string, password: string) => Promise<AuthUser>;
   setPassword: (password: string) => Promise<string>;
+  updateProfile: (body: { full_name?: string; password?: string }) => Promise<AuthUser>;
   applySessionUpdate: (accessToken: string, updatedUser?: AuthUser) => Promise<void>;
   loginDemoUser: (options: {
     isPlatformAdmin?: boolean;
@@ -287,6 +288,34 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const updateProfile = useCallback(
+    async (body: { full_name?: string; password?: string }): Promise<AuthUser> => {
+      try {
+        const res = await gatewayApi.updateMe(body);
+        setUser(res.user);
+        setSubscription(res.subscription);
+        return res.user;
+      } catch (err) {
+        if (err instanceof GatewayConnectionError) {
+          let nextUser: AuthUser | null = null;
+          setUser((prev) => {
+            if (!prev) return prev;
+            nextUser = {
+              ...prev,
+              ...(body.full_name ? { full_name: body.full_name.trim() } : {}),
+              ...(body.password ? { has_password: true } : {}),
+            };
+            localStorage.setItem(DEMO_USER_STORAGE_KEY, JSON.stringify(nextUser));
+            return nextUser;
+          });
+          if (nextUser) return nextUser;
+        }
+        throw err;
+      }
+    },
+    []
+  );
+
   const loginDemoUser = useCallback(
     (options: {
       isPlatformAdmin?: boolean;
@@ -343,6 +372,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       verifyOtp,
       loginWithPassword,
       setPassword,
+      updateProfile,
       applySessionUpdate,
       loginDemoUser,
       logout,
@@ -358,6 +388,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       verifyOtp,
       loginWithPassword,
       setPassword,
+      updateProfile,
       applySessionUpdate,
       loginDemoUser,
       logout,

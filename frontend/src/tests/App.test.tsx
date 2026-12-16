@@ -498,4 +498,90 @@ describe("DrFlow Unified Access RTL Frontend", () => {
       screen.queryByText(/کلینیک لبخند پارسیان/i)
     ).not.toBeInTheDocument();
   });
+
+  it("opens My Profile modal from AppShell header and updates name and password", async () => {
+    localStorage.setItem("drflow_access_token", "live-jwt-profile");
+    window.history.pushState({}, "", "/");
+
+    let patchCalled = false;
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = typeof input === "string" ? input : input.toString();
+      const method = (init?.method || "GET").toUpperCase();
+      if (url.includes("/api/auth/me/") && method === "PATCH") {
+        patchCalled = true;
+        return new Response(
+          JSON.stringify({
+            user: {
+              id: "user-p",
+              phone: "09124445566",
+              full_name: "مریم کریمی",
+              is_platform_admin: false,
+              tenant_id: null,
+              tenant_ids: [],
+              tenant_name: "",
+              has_password: true,
+              is_active: true,
+              created_at: "2026-12-16T00:00:00Z",
+            },
+            is_platform_admin: false,
+            tenant_id: null,
+            subscription: null,
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      }
+      if (url.includes("/api/auth/me/")) {
+        return new Response(
+          JSON.stringify({
+            user: {
+              id: "user-p",
+              phone: "09124445566",
+              full_name: "مریم",
+              is_platform_admin: false,
+              tenant_id: null,
+              tenant_ids: [],
+              tenant_name: "",
+              has_password: false,
+              is_active: true,
+              created_at: "2026-12-16T00:00:00Z",
+            },
+            is_platform_admin: false,
+            tenant_id: null,
+            subscription: null,
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      }
+      return new Response(JSON.stringify({ count: 0, results: [] }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    });
+
+    render(<App />);
+
+    const profileBtn = await screen.findByRole("button", { name: /پروفایل من/i });
+    fireEvent.click(profileBtn);
+
+    expect(
+      await screen.findByText(/تعیین \/ تغییر رمز عبور/i)
+    ).toBeInTheDocument();
+    expect(screen.getByDisplayValue("09124445566")).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("نام و نام خانوادگی"), {
+      target: { value: "مریم کریمی" },
+    });
+    fireEvent.change(screen.getByPlaceholderText("رمز عبور جدید (حداقل ۶ کاراکتر)"), {
+      target: { value: "Secret1234" },
+    });
+    fireEvent.change(screen.getByPlaceholderText("تکرار رمز عبور جدید"), {
+      target: { value: "Secret1234" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "ذخیره تغییرات پروفایل" }));
+
+    expect(
+      await screen.findByText(/اطلاعات پروفایل با موفقیت ذخیره شد/i)
+    ).toBeInTheDocument();
+    expect(patchCalled).toBe(true);
+  });
 });

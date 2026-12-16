@@ -195,13 +195,12 @@ class SetPasswordView(APIView):
 
 
 class AuthMeView(APIView):
-    """Return current authenticated user's profile (is_platform_admin, tenant_id) and subscription."""
+    """Return or update current authenticated user's profile and subscription."""
 
     authentication_classes = []
     permission_classes = []
 
-    def get(self, request):
-        user = get_authenticated_user(request)
+    def _build_me_payload(self, user):
         subscription_data = None
         if user.tenant_id:
             sub = (
@@ -213,12 +212,40 @@ class AuthMeView(APIView):
             if sub is not None:
                 subscription_data = SubscriptionSerializer(sub).data
 
-        return Response(
-            {
-                "user": UserProfileSerializer(user).data,
-                "is_platform_admin": bool(user.is_platform_admin),
-                "tenant_id": str(user.tenant_id) if user.tenant_id else None,
-                "subscription": subscription_data,
-            },
-            status=status.HTTP_200_OK,
-        )
+        return {
+            "user": UserProfileSerializer(user).data,
+            "is_platform_admin": bool(user.is_platform_admin),
+            "tenant_id": str(user.tenant_id) if user.tenant_id else None,
+            "subscription": subscription_data,
+        }
+
+    def get(self, request):
+        user = get_authenticated_user(request)
+        return Response(self._build_me_payload(user), status=status.HTTP_200_OK)
+
+    def patch(self, request):
+        user = get_authenticated_user(request)
+        update_fields = ["updated_at"]
+
+        if "full_name" in request.data:
+            full_name = str(request.data.get("full_name") or "").strip()
+            if not full_name:
+                return Response(
+                    {"detail": "نام و نام خانوادگی نمی‌تواند خالی باشد."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            user.full_name = full_name[:150]
+            update_fields.append("full_name")
+
+        if request.data.get("password"):
+            pw_serializer = SetPasswordSerializer(
+                data={"password": request.data.get("password")}
+            )
+            pw_serializer.is_valid(raise_exception=True)
+            user.set_password(pw_serializer.validated_data["password"])
+            update_fields.append("password")
+
+        if len(update_fields) > 1:
+            user.save(update_fields=update_fields)
+
+        return Response(self._build_me_payload(user), status=status.HTTP_200_OK)

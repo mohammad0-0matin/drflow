@@ -221,6 +221,11 @@ export const gatewayApi = {
     ),
 
   getMe: () => gatewayFetch<AuthMeResponse>("/api/auth/me/"),
+  updateMe: (body: { full_name?: string; password?: string }) =>
+    gatewayFetch<AuthMeResponse>("/api/auth/me/", {
+      method: "PATCH",
+      body,
+    }),
 
   // Simulated Payments
   simulatePayment: (body: {
