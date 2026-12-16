@@ -107,7 +107,7 @@ export function NotificationsPage() {
           اعلان‌ها، لاگ تحویل و ترجیحات مخاطبان
         </h1>
         <p className="text-sm text-muted-foreground">
-          مشاهده وضعیت ارسال پیام‌های یادآور، جزئیات تحویل و لغو اشتراک مخاطبان
+          مشاهده وضعیت ارسال پیام‌های یادآور، جزئیات تحویل و وضعیت توقف پیامک مخاطبان
         </p>
       </div>
 
@@ -129,7 +129,7 @@ export function NotificationsPage() {
             صف و تاریخچه ارسال اعلان‌ها
           </CardTitle>
           <CardDescription>
-            پشتیبانی از تلاش مجدد (`retry`) برای پیام‌های ناموفق/مسدودشده و تایید تحویل (`mark-delivered`)
+            پشتیبانی از تلاش مجدد برای پیام‌های ناموفق/مسدودشده و تایید تحویل
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -229,7 +229,7 @@ export function NotificationsPage() {
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <ShieldAlert className="h-4 w-4 text-primary" />
-            ترجیحات ارتباطی و وضعیت لغو اشتراک مخاطبان
+            ترجیحات ارتباطی و وضعیت توقف ارسال پیامک مخاطبان
           </CardTitle>
         </CardHeader>
         <CardContent>
@@ -240,8 +240,8 @@ export function NotificationsPage() {
                   <th className="py-2.5 pl-4 font-semibold">شماره / ایمیل</th>
                   <th className="py-2.5 pl-4 font-semibold">پیامک</th>
                   <th className="py-2.5 pl-4 font-semibold">ایمیل</th>
-                  <th className="py-2.5 pl-4 font-semibold">لغو اشتراک</th>
-                  <th className="py-2.5 font-semibold">توکن لغو اشتراک</th>
+                  <th className="py-2.5 pl-4 font-semibold">توقف پیامک</th>
+                  <th className="py-2.5 font-semibold">کد اختصاصی توقف پیامک</th>
                 </tr>
               </thead>
               <tbody>
@@ -265,7 +265,7 @@ export function NotificationsPage() {
                       </td>
                       <td className="py-3 pl-4">
                         <Badge variant={pref.opted_out ? "destructive" : "success"}>
-                          {pref.opted_out ? "لغو اشتراک کرده" : "فعال"}
+                          {pref.opted_out ? "متوقف‌شده" : "فعال"}
                         </Badge>
                       </td>
                       <td className="py-3 font-mono text-xs text-primary">

@@ -58,7 +58,7 @@ export function HomePage() {
             سامانه هوشمند نوبت‌دهی و پیگیری مراجعین کلینیک‌ها
           </Badge>
 
-          <h1 className="text-3xl font-extrabold leading-[1.35] tracking-tight text-foreground sm:text-5xl">
+          <h1 className="text-2xl font-extrabold leading-snug tracking-tight text-foreground sm:text-3xl">
             مدیریت یکپارچه نوبت‌ها، یادآورهای هوشمند و افزایش بازگشت بیماران با{" "}
             <span className="text-primary">DrFlow</span>
           </h1>

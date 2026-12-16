@@ -239,6 +239,10 @@ class SimulatePaymentView(APIView):
         )
 
         sub = None
+        selected_plan = None
+        is_renewal_on_existing = False
+        duration_days = data.get("duration_days", 30)
+
         if tx_type == PaymentTransaction.TransactionType.SUBSCRIPTION:
             if data.get("subscription_id"):
                 sub = (
@@ -249,24 +253,42 @@ class SimulatePaymentView(APIView):
                     .first()
                 )
             elif data.get("plan_id"):
-                plan = SubscriptionPlan.objects.filter(
+                selected_plan = SubscriptionPlan.objects.filter(
                     id=data["plan_id"], is_active=True
                 ).first()
-                if plan is None:
+                if selected_plan is None:
                     return Response(
                         {"detail": "پلن انتخاب‌شده یافت نشد یا غیرفعال است."},
                         status=status.HTTP_404_NOT_FOUND,
                     )
-                now = timezone.now()
-                sub = Subscription.unscoped.create(
-                    tenant_id=tenant.id,
-                    plan=plan,
-                    status=Subscription.Status.TRIAL,
-                    starts_at=now,
-                    ends_at=now + timedelta(days=data.get("duration_days", 30)),
-                )
                 if amount == 0:
-                    amount = plan.monthly_price
+                    amount = selected_plan.monthly_price
+
+                now = timezone.now()
+                existing_active = (
+                    Subscription.unscoped.filter(
+                        tenant_id=tenant.id,
+                        status__in=[
+                            Subscription.Status.ACTIVE,
+                            Subscription.Status.TRIAL,
+                        ],
+                        ends_at__gt=now,
+                    )
+                    .select_related("plan")
+                    .order_by("-ends_at")
+                    .first()
+                )
+                if existing_active is not None:
+                    sub = existing_active
+                    is_renewal_on_existing = True
+                else:
+                    sub = Subscription.unscoped.create(
+                        tenant_id=tenant.id,
+                        plan=selected_plan,
+                        status=Subscription.Status.TRIAL,
+                        starts_at=now,
+                        ends_at=now + timedelta(days=duration_days),
+                    )
             else:
                 sub = (
                     Subscription.unscoped.filter(tenant_id=tenant.id)
@@ -297,7 +319,12 @@ class SimulatePaymentView(APIView):
                 and sim_status == PaymentTransaction.Status.SUCCESS
                 and sub is not None
             ):
-                sub.activate(duration_days=data.get("duration_days", 30))
+                if is_renewal_on_existing and selected_plan is not None:
+                    sub.renew_or_upgrade(
+                        new_plan=selected_plan, duration_days=duration_days
+                    )
+                else:
+                    sub.activate(duration_days=duration_days)
                 payload = build_subscription_activated_payload(sub)
                 transaction.on_commit(
                     lambda: publish_event(

@@ -33,6 +33,7 @@ class SubscriptionPlanSerializer(serializers.ModelSerializer):
 
 class SubscriptionSerializer(serializers.ModelSerializer):
     plan_detail = SubscriptionPlanSerializer(source="plan", read_only=True)
+    total_quota = serializers.IntegerField(read_only=True)
     remaining_quota = serializers.IntegerField(read_only=True)
     starts_at = serializers.DateTimeField(required=False)
     ends_at = serializers.DateTimeField(required=False)
@@ -48,11 +49,20 @@ class SubscriptionSerializer(serializers.ModelSerializer):
             "starts_at",
             "ends_at",
             "used_quota",
+            "extra_quota",
+            "total_quota",
             "remaining_quota",
             "created_at",
             "updated_at",
         ]
-        read_only_fields = ["id", "tenant_id", "used_quota", "created_at", "updated_at"]
+        read_only_fields = [
+            "id",
+            "tenant_id",
+            "used_quota",
+            "extra_quota",
+            "created_at",
+            "updated_at",
+        ]
 
     def validate(self, attrs):
         starts_at = attrs.get("starts_at", getattr(self.instance, "starts_at", None))

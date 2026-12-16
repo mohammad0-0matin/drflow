@@ -162,7 +162,7 @@ export function AppShell({ currentPath, children }: AppShellProps) {
               className="whitespace-nowrap"
             >
               <UserX className="h-4 w-4" />
-              لغو اشتراک
+              لغو دریافت پیامک
             </Button>
           </nav>
 

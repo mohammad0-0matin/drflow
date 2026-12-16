@@ -385,3 +385,67 @@ class DualAuthAndPaymentTests(APITestCase):
             .filter(action="payment.success")
             .exists()
         )
+
+    @patch("apps.subscriptions.views.publish_event")
+    def test_renewing_active_subscription_accumulates_quota_and_extends_expiry(
+        self, mock_publish
+    ):
+        Subscription.unscoped.filter(tenant_id=self.tenant.id).delete()
+        # 1. Purchase initial plan (message_quota = 5000, duration = 30 days)
+        with self.captureOnCommitCallbacks(execute=True):
+            res_first = self.client.post(
+                "/api/payments/simulate/",
+                data={
+                    "tenant_id": str(self.tenant.id),
+                    "transaction_type": "subscription",
+                    "plan_id": str(self.plan.id),
+                    "status": "success",
+                    "amount": "2400000.00",
+                    "duration_days": 30,
+                },
+                format="json",
+            )
+        self.assertEqual(res_first.status_code, status.HTTP_201_CREATED)
+        first_sub = res_first.json()["subscription"]
+        first_sub_id = first_sub["id"]
+        self.assertEqual(first_sub["remaining_quota"], 10000)
+
+        # Simulate 100 SMS used
+        sub_obj = Subscription.unscoped.get(id=first_sub_id)
+        sub_obj.used_quota = 100
+        sub_obj.save(update_fields=["used_quota"])
+        first_ends_at = sub_obj.ends_at
+
+        # 2. Renew with an upgraded plan (message_quota = 10000, duration = 30 days)
+        pro_plus = SubscriptionPlan.objects.create(
+            name="پلن ویژه",
+            code="vip_monthly",
+            monthly_price=4900000,
+            message_quota=10000,
+            max_users=25,
+            max_customers=10000,
+        )
+        with self.captureOnCommitCallbacks(execute=True):
+            res_renew = self.client.post(
+                "/api/payments/simulate/",
+                data={
+                    "tenant_id": str(self.tenant.id),
+                    "transaction_type": "subscription",
+                    "plan_id": str(pro_plus.id),
+                    "status": "success",
+                    "amount": "4900000.00",
+                    "duration_days": 30,
+                },
+                format="json",
+            )
+        self.assertEqual(res_renew.status_code, status.HTTP_201_CREATED)
+        renewed_sub = res_renew.json()["subscription"]
+
+        # Same subscription row updated (no duplicate), plan upgraded, quota accumulated (9900 + 10000 = 19900), ends_at extended by ~30 days
+        self.assertEqual(renewed_sub["id"], first_sub_id)
+        self.assertEqual(renewed_sub["plan_detail"]["code"], "vip_monthly")
+        self.assertEqual(renewed_sub["remaining_quota"], 19900)
+        self.assertEqual(renewed_sub["total_quota"], 20000)
+        sub_obj.refresh_from_db()
+        self.assertGreater(sub_obj.ends_at, first_ends_at + timedelta(days=29))
+        self.assertEqual(mock_publish.call_count, 2)

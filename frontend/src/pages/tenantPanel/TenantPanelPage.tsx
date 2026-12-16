@@ -435,7 +435,11 @@ export function TenantPanelPage({ currentPath }: { currentPath: string }) {
     );
   }
 
-  const quotaTotal = activeSubscription?.plan_detail?.message_quota ?? 1000;
+  const quotaTotal =
+    activeSubscription?.total_quota ??
+    (activeSubscription
+      ? activeSubscription.used_quota + activeSubscription.remaining_quota
+      : 1000);
   const quotaUsed = activeSubscription?.used_quota ?? 0;
   const quotaPercent = Math.min(
     100,
@@ -908,25 +912,42 @@ export function TenantPanelPage({ currentPath }: { currentPath: string }) {
         transactionType="subscription"
         planId={payingPlan?.id}
         isDemoMode={isDemoMode}
-        onSuccess={(res) => {
+        onSuccess={async (res) => {
           if (res.subscription) {
             applySubscriptionUpdate(res.subscription);
           } else if (payingPlan) {
+            const hasActive =
+              activeSubscription &&
+              (activeSubscription.status === "active" ||
+                activeSubscription.status === "trial") &&
+              new Date(activeSubscription.ends_at).getTime() > Date.now();
+            const baseEnd = hasActive
+              ? new Date(activeSubscription.ends_at).getTime()
+              : Date.now();
+            const prevUsed = hasActive ? activeSubscription.used_quota : 0;
+            const prevRemaining = hasActive
+              ? activeSubscription.remaining_quota
+              : 0;
+            const newRemaining = prevRemaining + payingPlan.message_quota;
             applySubscriptionUpdate({
-              id: `sub-${Date.now()}`,
+              id: hasActive ? activeSubscription.id : `sub-${Date.now()}`,
               tenant_id: activeTenantId,
               plan: payingPlan.id,
               plan_detail: payingPlan,
               status: "active",
-              starts_at: new Date().toISOString(),
-              ends_at: new Date(Date.now() + 30 * 86400 * 1000).toISOString(),
-              used_quota: 0,
-              remaining_quota: payingPlan.message_quota,
-              created_at: new Date().toISOString(),
+              starts_at: hasActive
+                ? activeSubscription.starts_at
+                : new Date().toISOString(),
+              ends_at: new Date(baseEnd + 30 * 86400 * 1000).toISOString(),
+              used_quota: prevUsed,
+              total_quota: prevUsed + newRemaining,
+              remaining_quota: newRemaining,
+              created_at: hasActive
+                ? activeSubscription.created_at
+                : new Date().toISOString(),
             });
           }
-          void refreshTenantData();
-          void refreshMe();
+          await Promise.all([refreshTenantData(), refreshMe()]);
           setFeedback(
             `اشتراک «${payingPlan?.name || ""}» با کد رهگیری ${res.gatewayRef} فعال شد.`
           );

@@ -425,7 +425,7 @@ describe("DrFlow Unified Access RTL Frontend", () => {
       await screen.findByText(/درخواست بازگشت شما در حالت دمو با موفقیت ثبت/i)
     ).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "لغو اشتراک" }));
+    fireEvent.click(screen.getByRole("button", { name: "لغو دریافت پیامک" }));
     expect(
       await screen.findByText(/لغو دریافت پیامک‌های یادآور/i)
     ).toBeInTheDocument();
@@ -433,12 +433,13 @@ describe("DrFlow Unified Access RTL Frontend", () => {
       screen.getByPlaceholderText(/کد اختصاصی لغو پیامک/i)
     ).toBeInTheDocument();
     expect(screen.queryByText(/Opt-Out/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/لغو اشتراک/i)).not.toBeInTheDocument();
 
     fireEvent.click(
-      screen.getByRole("button", { name: "لغو اشتراک دریافت پیام" })
+      screen.getByRole("button", { name: "توقف ارسال پیامک" })
     );
     expect(
-      await screen.findByText(/لغو اشتراک پیام‌های یادآور در حالت دمو ثبت شد/i)
+      await screen.findByText(/درخواست توقف ارسال پیامک‌های یادآور برای شما ثبت شد/i)
     ).toBeInTheDocument();
   });
 

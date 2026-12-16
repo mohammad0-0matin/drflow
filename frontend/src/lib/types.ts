@@ -44,6 +44,8 @@ export interface Subscription {
   starts_at: string;
   ends_at: string;
   used_quota: number;
+  extra_quota?: number;
+  total_quota?: number;
   remaining_quota: number;
   created_at: string;
 }

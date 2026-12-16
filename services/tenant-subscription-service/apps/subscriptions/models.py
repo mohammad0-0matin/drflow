@@ -56,6 +56,7 @@ class Subscription(TenantScopedModel):
     starts_at = models.DateTimeField(default=timezone.now)
     ends_at = models.DateTimeField()
     used_quota = models.PositiveIntegerField(default=0)
+    extra_quota = models.PositiveIntegerField(default=0)
 
     class Meta:
         db_table = "subscriptions"
@@ -71,8 +72,12 @@ class Subscription(TenantScopedModel):
             raise ValidationError({"ends_at": "تاریخ پایان اشتراک باید بعد از تاریخ شروع باشد."})
 
     @property
+    def total_quota(self) -> int:
+        return self.plan.message_quota + self.extra_quota
+
+    @property
     def remaining_quota(self) -> int:
-        return max(0, self.plan.message_quota - self.used_quota)
+        return max(0, self.total_quota - self.used_quota)
 
     @property
     def is_currently_active(self) -> bool:
@@ -91,6 +96,25 @@ class Subscription(TenantScopedModel):
         elif self.ends_at <= now:
             self.starts_at = now
             self.ends_at = now + timedelta(days=30)
+        self.save()
+
+    def renew_or_upgrade(self, new_plan: SubscriptionPlan, duration_days: int = 30) -> None:
+        """Accumulate remaining SMS quota and extend ends_at when renewing an active subscription."""
+        now = timezone.now()
+        if self.is_currently_active:
+            current_remaining = self.remaining_quota
+            self.plan = new_plan
+            self.extra_quota = current_remaining + self.used_quota
+            base_end = self.ends_at if self.ends_at > now else now
+            self.ends_at = base_end + timedelta(days=duration_days)
+            self.status = self.Status.ACTIVE
+        else:
+            self.plan = new_plan
+            self.extra_quota = 0
+            self.used_quota = 0
+            self.starts_at = now
+            self.ends_at = now + timedelta(days=duration_days)
+            self.status = self.Status.ACTIVE
         self.save()
 
     def suspend(self) -> None:

@@ -33,25 +33,25 @@ export function UnsubscribePage() {
     try {
       if (isDemoMode) {
         setFeedback(
-          "لغو اشتراک پیام‌های یادآور در حالت دمو ثبت شد و ارسال‌های آتی مسدود می‌شوند."
+          "درخواست توقف ارسال پیامک‌های یادآور برای شما ثبت شد."
         );
       } else if (mode === "token") {
         const res = await gatewayApi.publicUnsubscribeByToken(token);
-        setFeedback(res.detail);
+        setFeedback(res.detail || "درخواست توقف ارسال پیامک‌های یادآور برای شما ثبت شد.");
       } else {
         const res = await gatewayApi.publicUnsubscribeByContact({
           tenant_id: tenantId,
           recipient_phone: phone.trim(),
         });
-        setFeedback(res.detail);
+        setFeedback(res.detail || "درخواست توقف ارسال پیامک‌های یادآور برای شما ثبت شد.");
       }
     } catch (err) {
       if (err instanceof GatewayConnectionError) {
         setFeedback(
-          "لغو اشتراک پیام‌های یادآور در حالت دمو ثبت شد و ارسال‌های آتی مسدود می‌شوند."
+          "درخواست توقف ارسال پیامک‌های یادآور برای شما ثبت شد."
         );
       } else {
-        setErrorMsg(err instanceof Error ? err.message : "خطا در ثبت لغو اشتراک");
+        setErrorMsg(err instanceof Error ? err.message : "خطا در ثبت درخواست توقف ارسال پیامک");
       }
     } finally {
       setLoading(false);
@@ -136,7 +136,7 @@ export function UnsubscribePage() {
             )}
 
             <Button type="submit" variant="destructive" disabled={loading}>
-              لغو اشتراک دریافت پیام
+              توقف ارسال پیامک
             </Button>
           </form>
 
