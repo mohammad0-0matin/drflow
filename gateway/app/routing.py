@@ -5,13 +5,6 @@ from dataclasses import dataclass
 from app.config import settings
 
 
-PLATFORM_ADMIN_ROLES: frozenset[str] = frozenset({"platform_admin"})
-TENANT_PANEL_ROLES: frozenset[str] = frozenset({"platform_admin", "tenant_owner"})
-ALL_AUTHENTICATED_ROLES: frozenset[str] = frozenset(
-    {"platform_admin", "tenant_owner", "customer"}
-)
-
-
 @dataclass(frozen=True)
 class RouteMatch:
     service_name: str
@@ -19,7 +12,7 @@ class RouteMatch:
     upstream_path: str
     require_tenant: bool
     require_auth: bool = False
-    allowed_roles: frozenset[str] | None = None
+    require_platform_admin: bool = False
 
 
 def resolve_route(
@@ -29,7 +22,9 @@ def resolve_route(
 ) -> RouteMatch | None:
     """
     Match an incoming gateway URL path to one of the 3 backend microservices
-    and specify tenant/RBAC requirements.
+    and specify two-tier access requirements:
+    1) is_platform_admin == True (platform-wide admin routes)
+    2) any authenticated user (own booking, POST /api/tenants/, /api/tenants/my/, and own clinic routes)
     """
     normalized = "/" + path.lstrip("/")
     http_method = (method or "GET").upper()
@@ -45,7 +40,7 @@ def resolve_route(
             upstream_path=normalized,
             require_tenant=False,
             require_auth=False,
-            allowed_roles=None,
+            require_platform_admin=False,
         )
     if (
         normalized.startswith("/api/auth/me")
@@ -58,10 +53,10 @@ def resolve_route(
             upstream_path=normalized,
             require_tenant=False,
             require_auth=True,
-            allowed_roles=ALL_AUTHENTICATED_ROLES,
+            require_platform_admin=False,
         )
 
-    # Explicit service-prefixed pass-throughs (Tenant panel / Platform admin)
+    # Explicit service-prefixed pass-throughs (scoped to user's own tenant_id)
     if normalized.startswith("/api/tenant-service/"):
         return RouteMatch(
             service_name="tenant-subscription-service",
@@ -69,7 +64,7 @@ def resolve_route(
             upstream_path="/api/" + normalized[len("/api/tenant-service/"):],
             require_tenant=True,
             require_auth=True,
-            allowed_roles=TENANT_PANEL_ROLES,
+            require_platform_admin=False,
         )
     if normalized.startswith("/api/retention-service/"):
         return RouteMatch(
@@ -78,7 +73,7 @@ def resolve_route(
             upstream_path="/api/" + normalized[len("/api/retention-service/"):],
             require_tenant=True,
             require_auth=True,
-            allowed_roles=TENANT_PANEL_ROLES,
+            require_platform_admin=False,
         )
     if normalized.startswith("/api/notification-service/"):
         return RouteMatch(
@@ -87,10 +82,22 @@ def resolve_route(
             upstream_path="/api/" + normalized[len("/api/notification-service/"):],
             require_tenant=True,
             require_auth=True,
-            allowed_roles=TENANT_PANEL_ROLES,
+            require_platform_admin=False,
         )
 
-    # Tenant & Subscription Service routes
+    # Self-service clinic lookup/update (/api/tenants/my/) for any authenticated user
+    if normalized.startswith("/api/tenants/my"):
+        return RouteMatch(
+            service_name="tenant-subscription-service",
+            base_url=settings.TENANT_SERVICE_URL,
+            upstream_path=normalized,
+            require_tenant=False,
+            require_auth=True,
+            require_platform_admin=False,
+        )
+
+    # Tenant & Subscription Service routes:
+    # POST /api/tenants/ open to any logged-in user; GET /api/tenants/ (and edits) platform_admin only
     if normalized.startswith("/api/tenants"):
         return RouteMatch(
             service_name="tenant-subscription-service",
@@ -98,21 +105,17 @@ def resolve_route(
             upstream_path=normalized,
             require_tenant=False,
             require_auth=True,
-            allowed_roles=PLATFORM_ADMIN_ROLES,
+            require_platform_admin=(http_method != "POST"),
         )
     if normalized.startswith("/api/plans"):
-        allowed = (
-            TENANT_PANEL_ROLES
-            if http_method in {"GET", "HEAD", "OPTIONS"}
-            else PLATFORM_ADMIN_ROLES
-        )
+        is_write = http_method not in {"GET", "HEAD", "OPTIONS"}
         return RouteMatch(
             service_name="tenant-subscription-service",
             base_url=settings.TENANT_SERVICE_URL,
             upstream_path=normalized,
             require_tenant=False,
             require_auth=True,
-            allowed_roles=allowed,
+            require_platform_admin=is_write,
         )
     if normalized.startswith("/api/users") or normalized.startswith("/api/subscriptions"):
         return RouteMatch(
@@ -121,7 +124,7 @@ def resolve_route(
             upstream_path=normalized,
             require_tenant=True,
             require_auth=True,
-            allowed_roles=TENANT_PANEL_ROLES,
+            require_platform_admin=False,
         )
 
     # Retention Engine Service routes
@@ -134,7 +137,7 @@ def resolve_route(
             upstream_path=normalized,
             require_tenant=False,
             require_auth=False,
-            allowed_roles=None,
+            require_platform_admin=False,
         )
     if normalized.startswith("/api/appointments/book") or normalized.startswith(
         "/api/appointments/my"
@@ -145,7 +148,7 @@ def resolve_route(
             upstream_path=normalized,
             require_tenant=False,
             require_auth=True,
-            allowed_roles=ALL_AUTHENTICATED_ROLES,
+            require_platform_admin=False,
         )
     if (
         normalized.startswith("/api/patients")
@@ -162,7 +165,7 @@ def resolve_route(
             upstream_path=normalized,
             require_tenant=True,
             require_auth=True,
-            allowed_roles=TENANT_PANEL_ROLES,
+            require_platform_admin=False,
         )
 
     # Notification Service routes
@@ -173,7 +176,7 @@ def resolve_route(
             upstream_path=normalized,
             require_tenant=False,
             require_auth=False,
-            allowed_roles=None,
+            require_platform_admin=False,
         )
     if normalized.startswith("/api/dispatches") or normalized.startswith("/api/preferences"):
         return RouteMatch(
@@ -182,7 +185,7 @@ def resolve_route(
             upstream_path=normalized,
             require_tenant=True,
             require_auth=True,
-            allowed_roles=TENANT_PANEL_ROLES,
+            require_platform_admin=False,
         )
 
     # Shared /api/activity-logs route disambiguated by optional ?service= hint
@@ -214,7 +217,7 @@ def resolve_route(
             upstream_path=normalized,
             require_tenant=True,
             require_auth=True,
-            allowed_roles=TENANT_PANEL_ROLES,
+            require_platform_admin=False,
         )
 
     return None

@@ -7,23 +7,23 @@ from apps.accounts.models import User
 
 
 class Command(BaseCommand):
-    help = "Creates or updates a default platform_admin user for DrFlow."
+    help = "Creates or updates a default platform admin user (is_platform_admin=True) for DrFlow."
 
     def add_arguments(self, parser):
         parser.add_argument(
             "--phone",
             default=os.getenv("DRFLOW_ADMIN_PHONE", "09120000000"),
-            help="Phone number for platform_admin",
+            help="Phone number for platform admin",
         )
         parser.add_argument(
             "--password",
             default=os.getenv("DRFLOW_ADMIN_PASSWORD", "Admin@1234"),
-            help="Password for platform_admin",
+            help="Password for platform admin",
         )
         parser.add_argument(
             "--name",
             default=os.getenv("DRFLOW_ADMIN_NAME", "مدیر کل DrFlow"),
-            help="Full name for platform_admin",
+            help="Full name for platform admin",
         )
 
     def handle(self, *args, **options):
@@ -35,11 +35,11 @@ class Command(BaseCommand):
             phone=phone,
             defaults={
                 "full_name": full_name,
-                "role": User.Role.PLATFORM_ADMIN,
+                "is_platform_admin": True,
                 "is_active": True,
             },
         )
-        user.role = User.Role.PLATFORM_ADMIN
+        user.is_platform_admin = True
         user.full_name = full_name or user.full_name
         user.is_active = True
         user.set_password(password)
@@ -48,6 +48,6 @@ class Command(BaseCommand):
         action = "Created" if created else "Updated"
         self.stdout.write(
             self.style.SUCCESS(
-                f"{action} platform_admin account: phone={user.phone} id={user.id}"
+                f"{action} platform_admin account: phone={user.phone} id={user.id} is_platform_admin=True"
             )
         )

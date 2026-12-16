@@ -1,4 +1,4 @@
-"""User and OTPCode models for dual phone-OTP and password authentication."""
+"""User and OTPCode models for unified phone-OTP and optional password authentication."""
 
 from datetime import timedelta
 import secrets
@@ -15,23 +15,13 @@ def generate_six_digit_otp() -> str:
 
 
 class User(models.Model):
-    """Platform-wide user account supporting phone+OTP and optional password login."""
-
-    class Role(models.TextChoices):
-        PLATFORM_ADMIN = "platform_admin", "ادمین کل پلتفرم"
-        TENANT_OWNER = "tenant_owner", "مالک / مدیر سازمان"
-        CUSTOMER = "customer", "مشتری / مراجع"
+    """Unified platform user account supporting phone+OTP, password login, optional clinic link, and platform admin flag."""
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     phone = models.CharField(max_length=32, unique=True, db_index=True)
     full_name = models.CharField(max_length=255, blank=True, default="")
     password = models.CharField(max_length=255, blank=True, default="")
-    role = models.CharField(
-        max_length=32,
-        choices=Role.choices,
-        default=Role.CUSTOMER,
-        db_index=True,
-    )
+    is_platform_admin = models.BooleanField(default=False, db_index=True)
     tenant = models.ForeignKey(
         Tenant,
         on_delete=models.SET_NULL,
@@ -60,7 +50,7 @@ class User(models.Model):
         return bool(self.password)
 
     def __str__(self) -> str:
-        return f"{self.phone} [{self.role}]"
+        return f"{self.phone} [admin={self.is_platform_admin}]"
 
 
 class OTPCode(models.Model):

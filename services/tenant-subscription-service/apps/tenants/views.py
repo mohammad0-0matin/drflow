@@ -1,9 +1,17 @@
 """DRF ViewSets for Tenants and TenantUsers."""
 
 from django.db import transaction
-from rest_framework import viewsets
+from rest_framework import status, viewsets
+from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework.response import Response
 
+from apps.accounts.jwt_utils import (
+    get_authenticated_user,
+    get_optional_authenticated_user,
+    issue_access_token,
+)
+from apps.accounts.serializers import UserProfileSerializer
 from apps.core.context import get_current_correlation_id
 from apps.core.models import ActivityLog, record_activity
 from apps.core.permissions import RequireValidTenant
@@ -15,20 +23,33 @@ from apps.tenants.serializers import TenantSerializer, TenantUserSerializer
 
 
 class TenantViewSet(viewsets.ModelViewSet):
-    """Platform-level CRUD for managing Tenant organizations."""
+    """Tenant CRUD, self-service clinic creation (linking user.tenant + fresh JWT), and /my/."""
 
     queryset = Tenant.objects.all()
     serializer_class = TenantSerializer
 
-    def perform_create(self, serializer):
+    def create(self, request, *args, **kwargs):
+        auth_user = get_optional_authenticated_user(request)
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
         correlation_id = getattr(
             self.request, "correlation_id", get_current_correlation_id()
         )
         with transaction.atomic():
             tenant = serializer.save()
+            if auth_user is not None and not auth_user.is_platform_admin:
+                auth_user.tenant = tenant
+                auth_user.save(update_fields=["tenant", "updated_at"])
+
             record_activity(
                 tenant_id=tenant.id,
-                actor_type=ActivityLog.ActorType.ADMIN,
+                actor_type=(
+                    ActivityLog.ActorType.USER
+                    if auth_user is not None and not auth_user.is_platform_admin
+                    else ActivityLog.ActorType.ADMIN
+                ),
+                actor_id=str(auth_user.id) if auth_user is not None else "",
                 action="tenant.created",
                 description=f"سازمان «{tenant.name}» ایجاد شد.",
                 correlation_id=correlation_id,
@@ -43,6 +64,45 @@ class TenantViewSet(viewsets.ModelViewSet):
                     correlation_id=correlation_id,
                 )
             )
+
+        response_data = dict(self.get_serializer(tenant).data)
+        if auth_user is not None:
+            response_data["access_token"] = issue_access_token(auth_user)
+            response_data["token_type"] = "bearer"
+            response_data["user"] = UserProfileSerializer(auth_user).data
+
+        headers = self.get_success_headers(serializer.data)
+        return Response(response_data, status=status.HTTP_201_CREATED, headers=headers)
+
+    @action(detail=False, methods=["get", "patch"], url_path="my")
+    def my(self, request):
+        """Return or update the clinic/tenant attached to the authenticated user."""
+        user = get_authenticated_user(request)
+        if user.tenant is None:
+            return Response(
+                {"detail": "شما هنوز هیچ کلینیک یا کسب‌وکاری ثبت نکرده‌اید."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        if request.method == "PATCH":
+            serializer = self.get_serializer(
+                user.tenant, data=request.data, partial=True
+            )
+            serializer.is_valid(raise_exception=True)
+            with transaction.atomic():
+                tenant = serializer.save()
+                record_activity(
+                    tenant_id=tenant.id,
+                    actor_type=ActivityLog.ActorType.USER,
+                    actor_id=str(user.id),
+                    action="tenant.updated",
+                    description=f"تنظیمات سازمان «{tenant.name}» به‌روزرسانی شد.",
+                    correlation_id=getattr(request, "correlation_id", None),
+                    metadata={"requires_prepayment": tenant.requires_prepayment},
+                )
+            return Response(self.get_serializer(tenant).data, status=status.HTTP_200_OK)
+
+        return Response(self.get_serializer(user.tenant).data, status=status.HTTP_200_OK)
 
     def perform_update(self, serializer):
         with transaction.atomic():

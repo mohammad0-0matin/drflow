@@ -15,7 +15,7 @@ def issue_access_token(user: User) -> str:
         "sub": str(user.id),
         "user_id": str(user.id),
         "phone": user.phone,
-        "role": user.role,
+        "is_platform_admin": bool(user.is_platform_admin),
         "tenant_id": str(user.tenant_id) if user.tenant_id else None,
         "iat": int(now.timestamp()),
         "exp": int(exp.timestamp()),
@@ -52,3 +52,10 @@ def get_authenticated_user(request) -> User:
     if user is None:
         raise AuthenticationFailed("حساب کاربری یافت نشد یا غیرفعال است.")
     return user
+
+
+def get_optional_authenticated_user(request) -> User | None:
+    auth_header = request.headers.get("Authorization", "").strip()
+    if not auth_header:
+        return None
+    return get_authenticated_user(request)

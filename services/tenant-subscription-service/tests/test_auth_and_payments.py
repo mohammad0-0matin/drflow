@@ -1,4 +1,4 @@
-"""Tests for dual authentication (OTP + Password), seed_admin, and payment simulation."""
+"""Tests for unified authentication (OTP + Password), seed_admin, self-service tenant creation, and payment simulation."""
 
 from datetime import timedelta
 from io import StringIO
@@ -9,6 +9,7 @@ from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APITestCase
 
+from apps.accounts.jwt_utils import decode_access_token
 from apps.accounts.models import OTPCode, User
 from apps.core.models import ActivityLog
 from apps.subscriptions.models import PaymentTransaction, Subscription, SubscriptionPlan
@@ -34,7 +35,7 @@ class DualAuthAndPaymentTests(APITestCase):
             max_customers=5000,
         )
 
-    def test_otp_flow_auto_registers_customer_sets_password_and_logs_in(self):
+    def test_otp_flow_auto_registers_unified_user_sets_password_and_logs_in(self):
         phone = "09123456789"
 
         # 1. Request fake OTP
@@ -55,7 +56,7 @@ class DualAuthAndPaymentTests(APITestCase):
         )
         self.assertEqual(res_bad.status_code, status.HTTP_400_BAD_REQUEST)
 
-        # 2. Verify OTP -> auto-registers customer and issues JWT
+        # 2. Verify OTP -> auto-registers unified user (is_platform_admin=False, tenant_id=None) and issues JWT
         res_ver = self.client.post(
             "/api/auth/otp/verify/",
             data={"phone": phone, "code": debug_otp, "full_name": "سارا محمدی"},
@@ -64,8 +65,15 @@ class DualAuthAndPaymentTests(APITestCase):
         self.assertEqual(res_ver.status_code, status.HTTP_200_OK)
         self.assertTrue(res_ver.json()["created"])
         token = res_ver.json()["access_token"]
-        self.assertEqual(res_ver.json()["user"]["role"], User.Role.CUSTOMER)
-        self.assertFalse(res_ver.json()["user"]["has_password"])
+        user_payload = res_ver.json()["user"]
+        self.assertNotIn("role", user_payload)
+        self.assertFalse(user_payload["is_platform_admin"])
+        self.assertIsNone(user_payload["tenant_id"])
+        self.assertFalse(user_payload["has_password"])
+
+        claims = decode_access_token(token)
+        self.assertFalse(claims["is_platform_admin"])
+        self.assertIsNone(claims["tenant_id"])
 
         # Re-using the same OTP fails
         res_reuse = self.client.post(
@@ -102,7 +110,7 @@ class DualAuthAndPaymentTests(APITestCase):
         )
         self.assertEqual(res_bad_pw.status_code, status.HTTP_401_UNAUTHORIZED)
 
-        # 5. GET /api/auth/me/ returns profile
+        # 5. GET /api/auth/me/ returns unified fields
         res_me = self.client.get(
             "/api/auth/me/",
             HTTP_AUTHORIZATION=f"Bearer {pw_token}",
@@ -110,6 +118,63 @@ class DualAuthAndPaymentTests(APITestCase):
         self.assertEqual(res_me.status_code, status.HTTP_200_OK)
         self.assertEqual(res_me.json()["user"]["phone"], phone)
         self.assertEqual(res_me.json()["user"]["full_name"], "سارا محمدی")
+        self.assertFalse(res_me.json()["is_platform_admin"])
+        self.assertIsNone(res_me.json()["tenant_id"])
+
+    def test_authenticated_user_creates_clinic_receives_new_jwt_and_reads_tenants_my(self):
+        # Register regular user via OTP
+        otp_req = self.client.post(
+            "/api/auth/otp/request/", data={"phone": "09127771122"}, format="json"
+        )
+        otp_ver = self.client.post(
+            "/api/auth/otp/verify/",
+            data={
+                "phone": "09127771122",
+                "code": otp_req.json()["debug_otp"],
+                "full_name": "دکتر راد",
+            },
+            format="json",
+        )
+        initial_token = otp_ver.json()["access_token"]
+
+        # Before creating a clinic, /api/tenants/my/ returns 404
+        res_my_empty = self.client.get(
+            "/api/tenants/my/",
+            HTTP_AUTHORIZATION=f"Bearer {initial_token}",
+        )
+        self.assertEqual(res_my_empty.status_code, status.HTTP_404_NOT_FOUND)
+
+        # User creates clinic via POST /api/tenants/ -> links user.tenant and returns fresh JWT
+        res_create = self.client.post(
+            "/api/tenants/",
+            data={
+                "name": "کلینیک لبخند نو",
+                "slug": "new-smile-clinic",
+                "business_category": "dental",
+                "requires_prepayment": True,
+                "prepayment_amount": "200000.00",
+            },
+            format="json",
+            HTTP_AUTHORIZATION=f"Bearer {initial_token}",
+        )
+        self.assertEqual(res_create.status_code, status.HTTP_201_CREATED)
+        body = res_create.json()
+        clinic_id = body["id"]
+        new_token = body["access_token"]
+        self.assertTrue(new_token)
+
+        new_claims = decode_access_token(new_token)
+        self.assertEqual(new_claims["tenant_id"], clinic_id)
+        self.assertFalse(new_claims["is_platform_admin"])
+
+        # GET /api/tenants/my/ now returns the user's clinic
+        res_my = self.client.get(
+            "/api/tenants/my/",
+            HTTP_AUTHORIZATION=f"Bearer {new_token}",
+        )
+        self.assertEqual(res_my.status_code, status.HTTP_200_OK)
+        self.assertEqual(res_my.json()["id"], clinic_id)
+        self.assertEqual(res_my.json()["name"], "کلینیک لبخند نو")
 
     def test_expired_otp_is_rejected(self):
         otp = OTPCode.issue_for_phone("09129990000")
@@ -123,7 +188,7 @@ class DualAuthAndPaymentTests(APITestCase):
         )
         self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
 
-    def test_seed_admin_command_creates_platform_admin_and_auth_me_includes_subscription(self):
+    def test_seed_admin_command_sets_is_platform_admin_and_auth_me_includes_subscription(self):
         out = StringIO()
         call_command(
             "seed_admin",
@@ -132,7 +197,7 @@ class DualAuthAndPaymentTests(APITestCase):
             name="مدیر کل تست",
             stdout=out,
         )
-        self.assertIn("platform_admin", out.getvalue())
+        self.assertIn("is_platform_admin=True", out.getvalue())
 
         res_login = self.client.post(
             "/api/auth/login/",
@@ -140,9 +205,9 @@ class DualAuthAndPaymentTests(APITestCase):
             format="json",
         )
         self.assertEqual(res_login.status_code, status.HTTP_200_OK)
-        self.assertEqual(res_login.json()["user"]["role"], User.Role.PLATFORM_ADMIN)
+        self.assertTrue(res_login.json()["user"]["is_platform_admin"])
 
-        # Also test tenant_owner auth/me returns subscription status
+        # Also test user with attached tenant gets subscription status in /api/auth/me/
         now = timezone.now()
         Subscription.unscoped.create(
             tenant_id=self.tenant.id,
@@ -154,7 +219,7 @@ class DualAuthAndPaymentTests(APITestCase):
         owner = User.objects.create(
             phone="09128887766",
             full_name="مالک کلینیک",
-            role=User.Role.TENANT_OWNER,
+            is_platform_admin=False,
             tenant=self.tenant,
         )
         owner.set_password("OwnerPass123")
@@ -171,6 +236,8 @@ class DualAuthAndPaymentTests(APITestCase):
             HTTP_AUTHORIZATION=f"Bearer {owner_token}",
         )
         self.assertEqual(res_me.status_code, status.HTTP_200_OK)
+        self.assertFalse(res_me.json()["is_platform_admin"])
+        self.assertEqual(res_me.json()["tenant_id"], str(self.tenant.id))
         self.assertEqual(res_me.json()["user"]["tenant_id"], str(self.tenant.id))
         self.assertEqual(res_me.json()["subscription"]["status"], "active")
 
@@ -178,7 +245,6 @@ class DualAuthAndPaymentTests(APITestCase):
     def test_simulated_payment_activates_subscription_and_handles_failed_prepayment(
         self, mock_publish
     ):
-        # 1. Failed subscription payment keeps trial/inactive state
         now = timezone.now()
         sub = Subscription.unscoped.create(
             tenant_id=self.tenant.id,
@@ -206,7 +272,6 @@ class DualAuthAndPaymentTests(APITestCase):
         self.assertEqual(sub.status, Subscription.Status.TRIAL)
         mock_publish.assert_not_called()
 
-        # 2. Successful subscription payment activates subscription and publishes event
         with self.captureOnCommitCallbacks(execute=True):
             res_ok = self.client.post(
                 "/api/payments/simulate/",
@@ -230,7 +295,6 @@ class DualAuthAndPaymentTests(APITestCase):
             mock_publish.call_args.kwargs["event_type"], "subscription.activated"
         )
 
-        # 3. Prepayment simulation
         res_pre = self.client.post(
             "/api/payments/simulate/",
             data={

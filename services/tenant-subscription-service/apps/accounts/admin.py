@@ -4,8 +4,15 @@ from apps.accounts.models import OTPCode, User
 
 @admin.register(User)
 class AccountUserAdmin(admin.ModelAdmin):
-    list_display = ("phone", "full_name", "role", "tenant", "is_active", "created_at")
-    list_filter = ("role", "is_active")
+    list_display = (
+        "phone",
+        "full_name",
+        "is_platform_admin",
+        "tenant",
+        "is_active",
+        "created_at",
+    )
+    list_filter = ("is_platform_admin", "is_active")
     search_fields = ("phone", "full_name")
 
 

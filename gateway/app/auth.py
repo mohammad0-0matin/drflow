@@ -1,4 +1,4 @@
-"""JWT verification and X-Tenant-ID validation for DrFlow API Gateway."""
+"""JWT verification, unified access control, and X-Tenant-ID validation for DrFlow API Gateway."""
 
 from dataclasses import dataclass
 import uuid
@@ -21,7 +21,7 @@ class GatewayAuthError(Exception):
 class TenantIdentity:
     tenant_id: str | None
     user_id: str | None = None
-    role: str | None = None
+    is_platform_admin: bool = False
     phone: str | None = None
     auth_source: str = "none"
 
@@ -42,8 +42,8 @@ def resolve_identity(
     require_auth: bool = False,
 ) -> TenantIdentity:
     """
-    Resolve tenant_id and user claims from verified JWT Bearer token or X-Tenant-ID header.
-    Prevents spoofing when both JWT and X-Tenant-ID are provided.
+    Resolve tenant_id and unified user claims (is_platform_admin, phone) from JWT Bearer token.
+    Prevents spoofing when X-Tenant-ID is provided alongside JWT.
     """
     auth_header = request.headers.get("Authorization", "").strip()
     raw_tenant_header = request.headers.get("X-Tenant-ID", "").strip()
@@ -70,6 +70,7 @@ def resolve_identity(
         except jwt.InvalidTokenError as exc:
             raise GatewayAuthError("توکن احراز هویت نامعتبر است.", status_code=401) from exc
 
+        is_platform_admin = bool(claims.get("is_platform_admin", False))
         claim_tenant = claims.get("tenant_id") or claims.get("tenant")
         jwt_tenant_id = (
             _validate_uuid(str(claim_tenant), "Claim شناسه مستأجر در JWT")
@@ -82,17 +83,25 @@ def resolve_identity(
                 status_code=403,
             )
 
-        resolved_tenant = jwt_tenant_id or header_tenant_id
-        if require_tenant and not resolved_tenant:
-            raise GatewayAuthError(
-                "شناسه مستأجر (tenant_id) در توکن یا هدر یافت نشد.",
-                status_code=403,
-            )
+        if require_tenant:
+            if not is_platform_admin and not jwt_tenant_id:
+                raise GatewayAuthError(
+                    "شما هنوز کلینیکی برای مدیریت ثبت نکرده‌اید.",
+                    status_code=403,
+                )
+            resolved_tenant = jwt_tenant_id or header_tenant_id
+            if not resolved_tenant:
+                raise GatewayAuthError(
+                    "شناسه مستأجر (tenant_id) در توکن یا هدر یافت نشد.",
+                    status_code=403,
+                )
+        else:
+            resolved_tenant = jwt_tenant_id or header_tenant_id
 
         return TenantIdentity(
             tenant_id=resolved_tenant,
             user_id=str(claims.get("sub") or claims.get("user_id") or "") or None,
-            role=str(claims.get("role") or "").strip() or None,
+            is_platform_admin=is_platform_admin,
             phone=str(claims.get("phone") or "").strip() or None,
             auth_source="jwt",
         )
@@ -115,20 +124,15 @@ def resolve_identity(
     )
 
 
-def require_roles(
-    identity: TenantIdentity,
-    allowed_roles: frozenset[str] | set[str] | None,
-) -> None:
-    """Enforce RBAC policy against decoded JWT identity."""
-    if not allowed_roles:
-        return
+def require_platform_admin(identity: TenantIdentity) -> None:
+    """Enforce platform_admin privilege (is_platform_admin == True)."""
     if identity.auth_source != "jwt":
         raise GatewayAuthError(
             "احراز هویت با توکن Bearer برای دسترسی به این مسیر الزامی است.",
             status_code=401,
         )
-    if not identity.role or identity.role not in allowed_roles:
+    if not identity.is_platform_admin:
         raise GatewayAuthError(
-            "شما دسترسی لازم برای این بخش را ندارید.",
+            "دسترسی به این بخش فقط برای ادمین کل پلتفرم مجاز است.",
             status_code=403,
         )

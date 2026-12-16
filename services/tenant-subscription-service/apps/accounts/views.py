@@ -1,4 +1,4 @@
-"""DRF views for dual authentication (OTP + Password) and user profile."""
+"""DRF views for dual authentication (OTP + Password) and unified user profile."""
 
 from django.db import transaction
 from rest_framework import status
@@ -17,7 +17,6 @@ from apps.accounts.serializers import (
 from apps.core.models import ActivityLog, record_activity
 from apps.subscriptions.models import Subscription
 from apps.subscriptions.serializers import SubscriptionSerializer
-from apps.tenants.models import Tenant
 
 
 class OTPRequestView(APIView):
@@ -67,17 +66,6 @@ class OTPVerifyView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        tenant = None
-        if data.get("tenant_id"):
-            tenant = Tenant.objects.filter(
-                id=data["tenant_id"], is_active=True
-            ).first()
-            if tenant is None:
-                return Response(
-                    {"detail": "سازمان انتخاب‌شده یافت نشد یا غیرفعال است."},
-                    status=status.HTTP_404_NOT_FOUND,
-                )
-
         with transaction.atomic():
             otp.is_used = True
             otp.save(update_fields=["is_used"])
@@ -88,8 +76,7 @@ class OTPVerifyView(APIView):
                 user = User.objects.create(
                     phone=phone,
                     full_name=(data.get("full_name") or "").strip(),
-                    role=data.get("role", User.Role.CUSTOMER),
-                    tenant=tenant,
+                    is_platform_admin=False,
                 )
                 created = True
             else:
@@ -110,7 +97,10 @@ class OTPVerifyView(APIView):
                     action="auth.otp_verified",
                     description=f"کاربر {user.phone} از طریق OTP وارد سامانه شد.",
                     correlation_id=getattr(request, "correlation_id", None),
-                    metadata={"created": created, "role": user.role},
+                    metadata={
+                        "created": created,
+                        "is_platform_admin": user.is_platform_admin,
+                    },
                 )
 
         token = issue_access_token(user)
@@ -157,7 +147,7 @@ class PasswordLoginView(APIView):
                 action="auth.password_login",
                 description=f"کاربر {user.phone} با رمز عبور وارد سامانه شد.",
                 correlation_id=getattr(request, "correlation_id", None),
-                metadata={"role": user.role},
+                metadata={"is_platform_admin": user.is_platform_admin},
             )
 
         token = issue_access_token(user)
@@ -205,7 +195,7 @@ class SetPasswordView(APIView):
 
 
 class AuthMeView(APIView):
-    """Return current authenticated user's profile, role, and tenant subscription status."""
+    """Return current authenticated user's profile (is_platform_admin, tenant_id) and subscription."""
 
     authentication_classes = []
     permission_classes = []
@@ -226,6 +216,8 @@ class AuthMeView(APIView):
         return Response(
             {
                 "user": UserProfileSerializer(user).data,
+                "is_platform_admin": bool(user.is_platform_admin),
+                "tenant_id": str(user.tenant_id) if user.tenant_id else None,
                 "subscription": subscription_data,
             },
             status=status.HTTP_200_OK,

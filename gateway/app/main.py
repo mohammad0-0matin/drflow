@@ -10,9 +10,9 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
 
 from app.activity_log import activity_store
-from app.auth import GatewayAuthError, require_roles, resolve_identity
+from app.auth import GatewayAuthError, require_platform_admin, resolve_identity
 from app.config import settings
-from app.routing import PLATFORM_ADMIN_ROLES, resolve_route
+from app.routing import resolve_route
 
 logger = logging.getLogger("drflow.gateway")
 
@@ -84,10 +84,10 @@ async def health():
 
 
 def _require_platform_admin(request: Request, correlation_id: str) -> JSONResponse | None:
-    """Reject access unless caller holds a valid platform_admin JWT."""
+    """Reject access unless caller holds a JWT with is_platform_admin=True."""
     try:
         identity = resolve_identity(request, require_tenant=False, require_auth=True)
-        require_roles(identity, PLATFORM_ADMIN_ROLES)
+        require_platform_admin(identity)
     except GatewayAuthError as exc:
         return JSONResponse(
             status_code=exc.status_code,
@@ -212,7 +212,8 @@ async def proxy_request(request: Request, full_path: str):
             require_tenant=route.require_tenant,
             require_auth=route.require_auth,
         )
-        require_roles(identity, route.allowed_roles)
+        if route.require_platform_admin:
+            require_platform_admin(identity)
     except GatewayAuthError as exc:
         duration_ms = (time.perf_counter() - started) * 1000
         activity_store.record(
@@ -235,6 +236,7 @@ async def proxy_request(request: Request, full_path: str):
         "x-tenant-id",
         "x-user-id",
         "x-user-role",
+        "x-user-is-platform-admin",
         "x-user-phone",
     }
     upstream_headers = {
@@ -247,8 +249,10 @@ async def proxy_request(request: Request, full_path: str):
         upstream_headers["X-Tenant-ID"] = identity.tenant_id
     if identity.user_id:
         upstream_headers["X-User-ID"] = identity.user_id
-    if identity.role:
-        upstream_headers["X-User-Role"] = identity.role
+    if identity.auth_source == "jwt":
+        upstream_headers["X-User-Is-Platform-Admin"] = (
+            "true" if identity.is_platform_admin else "false"
+        )
     if identity.phone:
         upstream_headers["X-User-Phone"] = identity.phone
 
