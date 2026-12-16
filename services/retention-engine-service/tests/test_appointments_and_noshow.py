@@ -279,3 +279,58 @@ class AppointmentAndNoShowFlowTests(TestCase):
             format="json",
         )
         self.assertEqual(confirm_resp.status_code, 400)
+
+    def test_manual_admin_appointment_creation_and_weekly_date_filter(self):
+        service = Service.unscoped.create(
+            tenant_id=self.tenant_id,
+            title="ویزیت حضوری",
+            duration_minutes=30,
+            price=Decimal("400000"),
+            default_followup_days=30,
+            is_active=True,
+        )
+        now = timezone.now()
+        in_week = (now + timedelta(days=1)).isoformat()
+        next_month = (now + timedelta(days=30)).isoformat()
+
+        # Admin can manually create appointment even on prepayment-required tenant without prepayment_paid
+        res1 = self.client.post(
+            "/api/appointments/",
+            {
+                "service_id": str(service.id),
+                "patient_phone": "09121112233",
+                "patient_name": "مراجع حضوری",
+                "scheduled_at": in_week,
+                "prepayment_paid": False,
+                "notes": "ثبت دستی منشی",
+            },
+            format="json",
+            **self.headers,
+        )
+        self.assertEqual(res1.status_code, 201, res1.content)
+        self.assertEqual(res1.json()["status"], "booked")
+
+        res2 = self.client.post(
+            "/api/appointments/",
+            {
+                "service_id": str(service.id),
+                "patient_phone": "09124445566",
+                "patient_name": "مراجع ماه بعد",
+                "scheduled_at": next_month,
+            },
+            format="json",
+            **self.headers,
+        )
+        self.assertEqual(res2.status_code, 201, res2.content)
+
+        # Weekly date filter returns only the appointment within the 7-day range
+        start_q = now.isoformat()
+        end_q = (now + timedelta(days=7)).isoformat()
+        list_res = self.client.get(
+            "/api/appointments/",
+            {"start_date": start_q, "end_date": end_q},
+            **self.headers,
+        )
+        self.assertEqual(list_res.status_code, 200)
+        self.assertEqual(list_res.json()["count"], 1)
+        self.assertEqual(list_res.json()["results"][0]["patient_name"], "مراجع حضوری")

@@ -395,9 +395,10 @@ def book_appointment(
     prepayment_paid: bool = False,
     payment_ref: str = "",
     notes: str = "",
+    skip_prepayment_check: bool = False,
     correlation_id=None,
 ) -> Appointment:
-    """Book a customer appointment while enforcing tenant subscription and prepayment rules."""
+    """Book a customer or manual admin appointment while enforcing subscription and optional prepayment rules."""
     operational, reason = is_subscription_operational(tenant_id)
     if not operational:
         raise SubscriptionInactiveError(reason)
@@ -408,11 +409,12 @@ def book_appointment(
     snap = TenantSnapshot.objects.filter(tenant_id=tenant_id).first()
     prepay_amount = Decimal("0.00")
     if snap is not None and snap.requires_prepayment:
-        if not prepayment_paid:
+        if not prepayment_paid and not skip_prepayment_check:
             raise PrepaymentRequiredError(
                 "این سازمان نیازمند پیش‌پرداخت است؛ لطفاً ابتدا پیش‌پرداخت را انجام دهید."
             )
-        prepay_amount = snap.prepayment_amount
+        if prepayment_paid:
+            prepay_amount = snap.prepayment_amount
 
     resolved_corr = correlation_id or get_current_correlation_id() or uuid.uuid4()
 

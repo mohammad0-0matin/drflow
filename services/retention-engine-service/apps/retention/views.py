@@ -381,7 +381,7 @@ class ServiceViewSet(_TenantMutationMixin, viewsets.ModelViewSet):
 
 
 class AppointmentViewSet(_TenantMutationMixin, viewsets.ReadOnlyModelViewSet):
-    """Tenant-isolated Appointment list/retrieve + status transitions."""
+    """Tenant-isolated Appointment list/retrieve, manual creation, and status transitions."""
 
     serializer_class = AppointmentSerializer
     permission_classes = [RequireValidTenant]
@@ -393,7 +393,59 @@ class AppointmentViewSet(_TenantMutationMixin, viewsets.ReadOnlyModelViewSet):
         status_filter = self.request.query_params.get("status")
         if status_filter:
             qs = qs.filter(status=status_filter)
-        return qs
+        start_date = self.request.query_params.get("start_date")
+        if start_date:
+            qs = qs.filter(scheduled_at__gte=start_date)
+        end_date = self.request.query_params.get("end_date")
+        if end_date:
+            qs = qs.filter(scheduled_at__lte=end_date)
+        return qs.order_by("scheduled_at")
+
+    def create(self, request):
+        serializer = AppointmentBookSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+
+        patient_phone = (data.get("patient_phone") or "").strip()
+        if not patient_phone:
+            return Response(
+                {"detail": "شماره تماس مراجع (patient_phone) الزامی است."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        service = (
+            Service.objects.for_tenant(request.tenant_id)
+            .filter(id=data["service_id"])
+            .first()
+        )
+        if service is None:
+            return Response(
+                {"detail": "سرویس انتخاب‌شده در این سازمان یافت نشد."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        try:
+            appointment = book_appointment(
+                tenant_id=request.tenant_id,
+                service=service,
+                patient_phone=patient_phone,
+                patient_name=data["patient_name"].strip(),
+                scheduled_at=data["scheduled_at"],
+                prepayment_paid=data.get("prepayment_paid", False),
+                payment_ref=data.get("payment_ref", "MANUAL-ADMIN"),
+                notes=data.get("notes", ""),
+                skip_prepayment_check=True,
+                correlation_id=getattr(request, "correlation_id", None),
+            )
+        except SubscriptionInactiveError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_403_FORBIDDEN)
+        except ValueError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+
+        return Response(
+            AppointmentSerializer(appointment).data,
+            status=status.HTTP_201_CREATED,
+        )
 
     @action(detail=True, methods=["post"], url_path="status")
     def update_status(self, request, pk=None):

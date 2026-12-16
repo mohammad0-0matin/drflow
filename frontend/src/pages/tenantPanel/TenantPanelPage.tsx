@@ -10,11 +10,8 @@ import {
   CreditCard,
   LayoutDashboard,
   Plus,
-  RefreshCw,
   Settings,
   TrendingUp,
-  UserX,
-  XCircle,
 } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import { useTenant } from "../../context/TenantContext";
@@ -28,6 +25,7 @@ import {
 } from "../../lib/format";
 import { navigate } from "../../lib/router";
 import type { Appointment, ROIMetrics, ServiceItem, SubscriptionPlan } from "../../lib/types";
+import { WeeklyAppointmentsView } from "../../components/appointments/WeeklyAppointmentsView";
 import { SetPasswordCard } from "../../components/auth/SetPasswordCard";
 import { FakePaymentModal } from "../../components/payments/FakePaymentModal";
 import { Badge, statusBadgeVariant } from "../../components/ui/Badge";
@@ -192,7 +190,10 @@ export function TenantPanelPage({ currentPath }: { currentPath: string }) {
     setFeedback(null);
     setErrorMsg(null);
     if (activeTab === "overview") void loadOverview();
-    if (activeTab === "appointments") void loadAppointments();
+    if (activeTab === "appointments") {
+      void loadAppointments();
+      void loadServices();
+    }
     if (activeTab === "services") void loadServices();
   }, [activeTab, loadOverview, loadAppointments, loadServices]);
 
@@ -662,152 +663,23 @@ export function TenantPanelPage({ currentPath }: { currentPath: string }) {
         </>
       )}
 
-      {/* TAB 2: Appointments Management */}
+      {/* TAB 2: Appointments Management (Weekly Grid + List + Manual Create) */}
       {activeTab === "appointments" && (
-        <Card>
-          <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <CardTitle className="flex items-center gap-2">
-                <ClipboardCheck className="h-5 w-5 text-primary" />
-                مدیریت نوبت‌های رزروشده
-              </CardTitle>
-              <CardDescription>
-                تغییر وضعیت نوبت به «تکمیل‌شده» (ایجاد یادآور خودکار) یا «عدم حضور»
-                (ارسال پیامک تخفیف بازگشت `no_show`)
-              </CardDescription>
-            </div>
-            <div className="flex items-center gap-2">
-              <div className="w-40">
-                <Select
-                  value={statusFilter}
-                  onChange={(e) => setStatusFilter(e.target.value)}
-                >
-                  <option value="">همه وضعیت‌ها</option>
-                  <option value="booked">رزروشده</option>
-                  <option value="completed">تکمیل‌شده</option>
-                  <option value="no_show">عدم حضور</option>
-                  <option value="cancelled">لغوشده</option>
-                </Select>
-              </div>
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => void loadAppointments()}
-              >
-                <RefreshCw className="h-4 w-4" />
-              </Button>
-            </div>
-          </CardHeader>
-          <CardContent>
-            <div className="overflow-x-auto">
-              <table className="w-full text-right text-sm">
-                <thead>
-                  <tr className="border-b border-border text-xs text-muted-foreground">
-                    <th className="py-2.5 pl-4">مراجع</th>
-                    <th className="py-2.5 pl-4">شماره تماس</th>
-                    <th className="py-2.5 pl-4">خدمت</th>
-                    <th className="py-2.5 pl-4">زمان نوبت</th>
-                    <th className="py-2.5 pl-4">پیش‌پرداخت</th>
-                    <th className="py-2.5 pl-4">وضعیت</th>
-                    <th className="py-2.5">اقدامات منشی</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {appointments.length === 0 ? (
-                    <tr>
-                      <td
-                        colSpan={7}
-                        className="py-6 text-center text-xs text-muted-foreground"
-                      >
-                        نوبتی با این فیلتر یافت نشد.
-                      </td>
-                    </tr>
-                  ) : (
-                    appointments.map((appt) => (
-                      <tr key={appt.id} className="border-b border-border/60">
-                        <td className="py-3 pl-4 font-semibold text-foreground">
-                          {appt.patient_name}
-                        </td>
-                        <td className="py-3 pl-4 font-mono text-xs" dir="ltr">
-                          {appt.patient_phone}
-                        </td>
-                        <td className="py-3 pl-4 text-xs text-foreground">
-                          {appt.service_title}
-                        </td>
-                        <td className="py-3 pl-4 text-xs text-muted-foreground">
-                          {formatPersianDateTime(appt.scheduled_at)}
-                        </td>
-                        <td className="py-3 pl-4 text-xs">
-                          {appt.prepayment_paid ? (
-                            <Badge variant="success">
-                              پرداخت‌شده ({appt.payment_ref || "OK"})
-                            </Badge>
-                          ) : (
-                            <Badge variant="muted">ندارد</Badge>
-                          )}
-                        </td>
-                        <td className="py-3 pl-4">
-                          <Badge variant={statusBadgeVariant(appt.status)}>
-                            {translateLabel(appt.status)}
-                          </Badge>
-                        </td>
-                        <td className="py-3">
-                          {appt.status === "booked" ? (
-                            <div className="flex flex-wrap gap-1.5">
-                              <Button
-                                size="sm"
-                                variant="primary"
-                                onClick={() =>
-                                  void handleUpdateAppointmentStatus(
-                                    appt.id,
-                                    "completed"
-                                  )
-                                }
-                              >
-                                <CheckCircle2 className="h-3.5 w-3.5" />
-                                تکمیل نوبت
-                              </Button>
-                              <Button
-                                size="sm"
-                                variant="secondary"
-                                onClick={() =>
-                                  void handleUpdateAppointmentStatus(
-                                    appt.id,
-                                    "no_show"
-                                  )
-                                }
-                              >
-                                <UserX className="h-3.5 w-3.5" />
-                                عدم حضور (تخفیف)
-                              </Button>
-                              <Button
-                                size="sm"
-                                variant="destructive"
-                                onClick={() =>
-                                  void handleUpdateAppointmentStatus(
-                                    appt.id,
-                                    "cancelled"
-                                  )
-                                }
-                              >
-                                <XCircle className="h-3.5 w-3.5" />
-                                لغو
-                              </Button>
-                            </div>
-                          ) : (
-                            <span className="text-xs text-muted-foreground">
-                              ثبت نهایی شده
-                            </span>
-                          )}
-                        </td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </CardContent>
-        </Card>
+        <WeeklyAppointmentsView
+          tenantId={activeTenantId}
+          appointments={appointments}
+          services={services}
+          statusFilter={statusFilter}
+          isDemoMode={isDemoMode}
+          onChangeStatusFilter={setStatusFilter}
+          onRefresh={loadAppointments}
+          onAppointmentCreated={(created) =>
+            setAppointments((prev) => [created, ...prev])
+          }
+          onUpdateStatus={handleUpdateAppointmentStatus}
+          onError={(msg) => setErrorMsg(msg)}
+          onFeedback={(msg) => setFeedback(msg)}
+        />
       )}
 
       {/* TAB 3: Services & Prepayment Settings */}

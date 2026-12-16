@@ -402,13 +402,38 @@ export const gatewayApi = {
       tenantId,
       body,
     }),
-  listAppointments: (tenantId: string, statusFilter?: string) =>
-    gatewayFetch<Appointment[] | Paginated<Appointment>>(
-      `/api/appointments/${
-        statusFilter ? `?status=${encodeURIComponent(statusFilter)}` : ""
-      }`,
+  listAppointments: (
+    tenantId: string,
+    statusFilter?: string,
+    startDate?: string,
+    endDate?: string
+  ) => {
+    const params = new URLSearchParams();
+    if (statusFilter) params.set("status", statusFilter);
+    if (startDate) params.set("start_date", startDate);
+    if (endDate) params.set("end_date", endDate);
+    const qs = params.toString();
+    return gatewayFetch<Appointment[] | Paginated<Appointment>>(
+      `/api/appointments/${qs ? `?${qs}` : ""}`,
       { tenantId }
-    ).then(unwrapResults),
+    ).then(unwrapResults);
+  },
+  createManualAppointment: (
+    tenantId: string,
+    body: {
+      service_id: string;
+      patient_name: string;
+      patient_phone: string;
+      scheduled_at: string;
+      prepayment_paid?: boolean;
+      notes?: string;
+    }
+  ) =>
+    gatewayFetch<Appointment>("/api/appointments/", {
+      method: "POST",
+      tenantId,
+      body,
+    }),
   updateAppointmentStatus: (
     tenantId: string,
     appointmentId: string,
