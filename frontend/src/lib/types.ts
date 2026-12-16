@@ -2,6 +2,9 @@ export interface Tenant {
   id: string;
   name: string;
   slug: string;
+  business_category?: string;
+  requires_prepayment?: boolean;
+  prepayment_amount?: string;
   timezone: string;
   locale: string;
   is_active: boolean;
@@ -77,11 +80,21 @@ export interface FollowUpSchedule {
   patient_name: string;
   rule: string;
   rule_title: string;
+  source_appointment?: string | null;
   visit_date: string;
   scheduled_for: string;
-  status: "pending" | "queued" | "sent" | "converted" | "cancelled" | "paused";
+  status:
+    | "pending"
+    | "queued"
+    | "sent"
+    | "converted"
+    | "cancelled"
+    | "paused"
+    | "dropped";
   token_code: string;
   discount_code: string;
+  is_no_show_recovery?: boolean;
+  expires_at?: string | null;
   last_error: string;
   created_at: string;
 }
@@ -198,4 +211,76 @@ export interface ServicesHealthResponse {
       error?: string;
     }
   >;
+}
+
+export type UserRole = "platform_admin" | "tenant_owner" | "customer";
+
+export interface AuthUser {
+  id: string;
+  phone: string;
+  full_name: string;
+  role: UserRole;
+  tenant_id: string | null;
+  tenant_name: string;
+  has_password: boolean;
+  is_active: boolean;
+  created_at: string;
+}
+
+export interface AuthMeResponse {
+  user: AuthUser;
+  subscription: Subscription | null;
+}
+
+export interface PaymentTransaction {
+  id: string;
+  tenant_id: string;
+  transaction_type: "subscription" | "appointment_prepayment";
+  subscription: string | null;
+  reference_id: string;
+  amount: string;
+  status: "pending" | "success" | "failed";
+  gateway_ref: string;
+  metadata_json: Record<string, unknown>;
+  created_at: string;
+}
+
+export interface ServiceItem {
+  id: string;
+  tenant_id: string;
+  title: string;
+  duration_minutes: number;
+  price: string;
+  default_followup_days: number;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface Appointment {
+  id: string;
+  tenant_id: string;
+  patient_phone: string;
+  patient_name: string;
+  service: string;
+  service_title: string;
+  service_price: string;
+  scheduled_at: string;
+  status: "booked" | "completed" | "no_show" | "cancelled";
+  prepayment_paid: boolean;
+  prepayment_amount: string;
+  payment_ref: string;
+  notes: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface PublicTenant {
+  tenant_id: string;
+  tenant_name: string;
+  slug: string;
+  business_category: string;
+  requires_prepayment: boolean;
+  prepayment_amount: string;
+  subscription_status: string;
 }

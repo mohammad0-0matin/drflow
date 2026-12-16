@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { CheckCircle2, UserX } from "lucide-react";
 import { useTenant } from "../../context/TenantContext";
-import { gatewayApi } from "../../lib/api";
+import { GatewayConnectionError, gatewayApi } from "../../lib/api";
 import { DEMO_TENANTS } from "../../lib/demoData";
 import { Button } from "../../components/ui/Button";
 import {
@@ -46,7 +46,13 @@ export function UnsubscribePage() {
         setFeedback(res.detail);
       }
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "خطا در ثبت لغو اشتراک");
+      if (err instanceof GatewayConnectionError) {
+        setFeedback(
+          "لغو اشتراک پیام‌های یادآور در حالت دمو ثبت شد و ارسال‌های آتی مسدود می‌شوند."
+        );
+      } else {
+        setErrorMsg(err instanceof Error ? err.message : "خطا در ثبت لغو اشتراک");
+      }
     } finally {
       setLoading(false);
     }

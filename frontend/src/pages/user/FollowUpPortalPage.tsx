@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { CheckCircle2, Search, TicketCheck } from "lucide-react";
 import { useTenant } from "../../context/TenantContext";
-import { gatewayApi } from "../../lib/api";
+import { GatewayConnectionError, gatewayApi } from "../../lib/api";
 import { DEMO_SCHEDULES, DEMO_TENANTS } from "../../lib/demoData";
 import {
   formatPersianDateTime,
@@ -41,6 +41,29 @@ export function FollowUpPortalPage({ initialToken = "" }: FollowUpPortalPageProp
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialToken]);
 
+  function applyDemoLookup(clean: string) {
+    const match = DEMO_SCHEDULES.find((s) => s.token_code === clean);
+    if (!match) {
+      setDetail(null);
+      setErrorMsg("یادآور با این کد پیگیری در حالت دمو یافت نشد. (کد نمونه: ARIA9042K)");
+    } else {
+      const tenant = DEMO_TENANTS.find((t) => t.id === match.tenant_id);
+      setDetail({
+        schedule_id: match.id,
+        tenant_id: match.tenant_id,
+        clinic_name: tenant?.name || "کلینیک آریا",
+        patient_name: match.patient_name,
+        rule_title: match.rule_title,
+        category: "beauty",
+        scheduled_for: match.scheduled_for,
+        status: match.status,
+        token_code: match.token_code,
+        discount_code: match.discount_code,
+        converted: match.status === "converted",
+      });
+    }
+  }
+
   async function lookupToken(code: string) {
     const clean = code.trim().toUpperCase();
     if (!clean) return;
@@ -49,26 +72,7 @@ export function FollowUpPortalPage({ initialToken = "" }: FollowUpPortalPageProp
     setFeedback(null);
 
     if (isDemoMode) {
-      const match = DEMO_SCHEDULES.find((s) => s.token_code === clean);
-      if (!match) {
-        setDetail(null);
-        setErrorMsg("یادآور با این کد پیگیری در حالت دمو یافت نشد. (کد نمونه: ARIA9042K)");
-      } else {
-        const tenant = DEMO_TENANTS.find((t) => t.id === match.tenant_id);
-        setDetail({
-          schedule_id: match.id,
-          tenant_id: match.tenant_id,
-          clinic_name: tenant?.name || "کلینیک آریا",
-          patient_name: match.patient_name,
-          rule_title: match.rule_title,
-          category: "beauty",
-          scheduled_for: match.scheduled_for,
-          status: match.status,
-          token_code: match.token_code,
-          discount_code: match.discount_code,
-          converted: match.status === "converted",
-        });
-      }
+      applyDemoLookup(clean);
       setLoading(false);
       return;
     }
@@ -77,8 +81,12 @@ export function FollowUpPortalPage({ initialToken = "" }: FollowUpPortalPageProp
       const res = await gatewayApi.getPublicFollowUp(clean);
       setDetail(res);
     } catch (err) {
-      setDetail(null);
-      setErrorMsg(err instanceof Error ? err.message : "کد پیگیری معتبر نیست.");
+      if (err instanceof GatewayConnectionError) {
+        applyDemoLookup(clean);
+      } else {
+        setDetail(null);
+        setErrorMsg(err instanceof Error ? err.message : "کد پیگیری معتبر نیست.");
+      }
     } finally {
       setLoading(false);
     }
@@ -109,7 +117,12 @@ export function FollowUpPortalPage({ initialToken = "" }: FollowUpPortalPageProp
         setFeedback(res.detail || "تایید بازگشت شما با موفقیت ثبت شد.");
       }
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "خطا در ثبت تایید بازگشت");
+      if (err instanceof GatewayConnectionError) {
+        setDetail({ ...detail, status: "converted", converted: true });
+        setFeedback("درخواست بازگشت شما در حالت دمو با موفقیت ثبت و به کلینیک اعلام شد.");
+      } else {
+        setErrorMsg(err instanceof Error ? err.message : "خطا در ثبت تایید بازگشت");
+      }
     } finally {
       setLoading(false);
     }

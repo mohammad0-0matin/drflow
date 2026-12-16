@@ -230,13 +230,40 @@ export function RetentionPage({ onOpenUserFollowUp }: RetentionPageProps) {
         );
       } else {
         const res = await gatewayApi.processDueSchedules(activeTenantId);
+        const droppedText = res.dropped_count
+          ? ` و ${formatPersianNumber(res.dropped_count)} یادآور منقضی‌شده رها (dropped) شد`
+          : "";
         setFeedback(
-          `پردازش انجام شد: ${formatPersianNumber(res.queued_count)} زمان‌بندی به صف ارسال RabbitMQ منتقل گردید.`
+          `پردازش انجام شد: ${formatPersianNumber(res.queued_count)} زمان‌بندی در صف ارسال قرار گرفت${droppedText}.`
         );
         await loadData();
       }
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "خطا در پردازش سررسیدها");
+    }
+  }
+
+  async function handleMarkDropped(scheduleId: string) {
+    setFeedback(null);
+    setErrorMsg(null);
+    try {
+      if (isDemoMode) {
+        setSchedules((prev) =>
+          prev.map((s) => (s.id === scheduleId ? { ...s, status: "dropped" } : s))
+        );
+        setFeedback("وضعیت یادآور به رهاشده (dropped) تغییر یافت و ارسال متوقف شد.");
+      } else {
+        const updated = await gatewayApi.markScheduleDropped(
+          activeTenantId,
+          scheduleId
+        );
+        setSchedules((prev) =>
+          prev.map((s) => (s.id === scheduleId ? updated : s))
+        );
+        setFeedback("وضعیت یادآور به رهاشده (dropped) تغییر یافت.");
+      }
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "خطا در تغییر وضعیت یادآور");
     }
   }
 
@@ -433,14 +460,27 @@ export function RetentionPage({ onOpenUserFollowUp }: RetentionPageProps) {
                         </Badge>
                       </td>
                       <td className="py-3">
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => onOpenUserFollowUp(sch.token_code)}
-                        >
-                          <ExternalLink className="h-3.5 w-3.5" />
-                          مشاهده در بخش کاربری
-                        </Button>
+                        <div className="flex flex-wrap gap-1.5">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => onOpenUserFollowUp(sch.token_code)}
+                          >
+                            <ExternalLink className="h-3.5 w-3.5" />
+                            مشاهده
+                          </Button>
+                          {sch.status !== "converted" &&
+                            sch.status !== "dropped" &&
+                            sch.status !== "cancelled" && (
+                              <Button
+                                size="sm"
+                                variant="destructive"
+                                onClick={() => void handleMarkDropped(sch.id)}
+                              >
+                                رهاشده (`dropped`)
+                              </Button>
+                            )}
+                        </div>
                       </td>
                     </tr>
                   ))

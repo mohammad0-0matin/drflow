@@ -33,8 +33,19 @@ export const STATUS_LABELS: Record<string, string> = {
   converted: "بازگشت موفق",
   cancelled: "لغوشده",
   paused: "متوقف‌شده",
+  dropped: "رهاشده (توقف ارسال)",
+  booked: "رزروشده",
+  completed: "تکمیل‌شده",
+  no_show: "عدم حضور",
+  success: "موفق",
   failed: "ناموفق",
   blocked: "مسدودشده",
+  platform_admin: "ادمین کل پلتفرم",
+  tenant_owner: "مالک کسب‌وکار",
+  customer: "مشتری / مراجع",
+  clinic: "کلینیک و مطب",
+  dental: "دندان‌پزشکی",
+  beauty_salon: "کلینیک زیبایی",
   admin: "ادمین سازمان",
   manager: "مدیر",
   staff: "اپراتور / کارشناس",
@@ -47,6 +58,7 @@ export const STATUS_LABELS: Record<string, string> = {
   beauty: "زیبایی",
   post_visit: "پیگیری پس از مراجعه",
   seasonal: "فصلی",
+  other: "سایر / جبرانی",
 };
 
 export function translateLabel(key: string): string {

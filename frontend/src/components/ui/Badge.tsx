@@ -44,20 +44,25 @@ export function statusBadgeVariant(status: string): BadgeVariant {
     case "sent":
     case "delivered":
     case "converted":
+    case "completed":
+    case "success":
     case "ok":
       return "success";
     case "trial":
     case "pending":
     case "queued":
+    case "booked":
     case "demo":
       return "primary";
     case "paused":
     case "suspended":
+    case "no_show":
       return "warning";
     case "failed":
     case "blocked":
     case "cancelled":
     case "expired":
+    case "dropped":
     case "unreachable":
       return "destructive";
     default:
