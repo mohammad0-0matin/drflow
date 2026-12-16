@@ -77,26 +77,45 @@ def resolve_identity(
             if claim_tenant
             else None
         )
-        if header_tenant_id and jwt_tenant_id and header_tenant_id != jwt_tenant_id:
+        raw_tenant_ids = claims.get("tenant_ids") or []
+        allowed_tenants: set[str] = set()
+        if jwt_tenant_id:
+            allowed_tenants.add(jwt_tenant_id)
+        if isinstance(raw_tenant_ids, list):
+            for raw_tid in raw_tenant_ids:
+                if raw_tid:
+                    allowed_tenants.add(
+                        _validate_uuid(str(raw_tid), "Claim لیست کلینیک‌ها در JWT")
+                    )
+
+        if header_tenant_id and not is_platform_admin and allowed_tenants and header_tenant_id not in allowed_tenants:
             raise GatewayAuthError(
                 "هدر X-Tenant-ID با شناسه مستأجر داخل توکن مطابقت ندارد.",
                 status_code=403,
             )
 
         if require_tenant:
-            if not is_platform_admin and not jwt_tenant_id:
+            if not is_platform_admin and not allowed_tenants:
                 raise GatewayAuthError(
                     "شما هنوز کلینیکی برای مدیریت ثبت نکرده‌اید.",
                     status_code=403,
                 )
-            resolved_tenant = jwt_tenant_id or header_tenant_id
+            resolved_tenant = (
+                header_tenant_id
+                if (header_tenant_id and (is_platform_admin or header_tenant_id in allowed_tenants))
+                else (jwt_tenant_id or header_tenant_id)
+            )
             if not resolved_tenant:
                 raise GatewayAuthError(
                     "شناسه مستأجر (tenant_id) در توکن یا هدر یافت نشد.",
                     status_code=403,
                 )
         else:
-            resolved_tenant = jwt_tenant_id or header_tenant_id
+            resolved_tenant = (
+                header_tenant_id
+                if (header_tenant_id and (is_platform_admin or not allowed_tenants or header_tenant_id in allowed_tenants))
+                else (jwt_tenant_id or header_tenant_id)
+            )
 
         return TenantIdentity(
             tenant_id=resolved_tenant,

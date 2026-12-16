@@ -86,6 +86,7 @@ export function TenantPanelPage({ currentPath }: { currentPath: string }) {
   const [newClinicPrepay, setNewClinicPrepay] = useState(false);
   const [newClinicPrepayAmount, setNewClinicPrepayAmount] = useState("0");
   const [creatingClinic, setCreatingClinic] = useState(false);
+  const [showCreateClinicForm, setShowCreateClinicForm] = useState(false);
 
   // Payment modal state for subscription renewal/purchase
   const [payingPlan, setPayingPlan] = useState<SubscriptionPlan | null>(null);
@@ -134,7 +135,7 @@ export function TenantPanelPage({ currentPath }: { currentPath: string }) {
       const data = await gatewayApi.getRoiAnalytics(activeTenantId);
       setRoi(data);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "خطا در دریافت آمار ROI");
+      setErrorMsg(err instanceof Error ? err.message : "خطا در دریافت گزارش بازگشت");
     } finally {
       setLoading(false);
     }
@@ -328,6 +329,7 @@ export function TenantPanelPage({ currentPath }: { currentPath: string }) {
       });
       setNewClinicName("");
       setNewClinicSlug("");
+      setShowCreateClinicForm(false);
       setFeedback(`کلینیک «${created.name}» با موفقیت ثبت شد.`);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "خطا در ثبت کلینیک جدید");
@@ -458,29 +460,72 @@ export function TenantPanelPage({ currentPath }: { currentPath: string }) {
               )}
             </div>
             <p className="mt-1 text-xs text-muted-foreground">
-              مدیریت نوبت‌ها، خدمات، تنظیمات پیش‌پرداخت، تمدید اشتراک، قوانین
-              بازگشت و گزارش ROI سازمان
+              مدیریت نوبت‌ها، خدمات، تنظیمات پیش‌پرداخت، تمدید اشتراک و پیگیری مراجعین
             </p>
           </div>
 
-          {user?.is_platform_admin && tenants.length > 0 && (
-            <div className="flex items-center gap-2">
-              <span className="text-xs text-muted-foreground">انتخاب سازمان:</span>
-              <div className="w-56">
-                <Select
-                  value={activeTenantId}
-                  onChange={(e) => setActiveTenantId(e.target.value)}
-                >
-                  {tenants.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.name}
-                    </option>
-                  ))}
-                </Select>
+          <div className="flex flex-wrap items-center gap-2">
+            {tenants.length > 0 && (
+              <div className="flex items-center gap-2">
+                <span className="text-xs text-muted-foreground">کلینیک فعال:</span>
+                <div className="w-48">
+                  <Select
+                    value={activeTenantId}
+                    onChange={(e) => setActiveTenantId(e.target.value)}
+                  >
+                    {tenants.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.name}
+                      </option>
+                    ))}
+                  </Select>
+                </div>
               </div>
-            </div>
-          )}
+            )}
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => setShowCreateClinicForm((v) => !v)}
+            >
+              <Plus className="h-4 w-4" />
+              ثبت کلینیک جدید
+            </Button>
+          </div>
         </div>
+
+        {showCreateClinicForm && (
+          <form
+            onSubmit={handleCreateMyClinic}
+            className="grid grid-cols-1 gap-3 rounded-xl border border-border bg-muted/40 p-4 md:grid-cols-3"
+          >
+            <Input
+              placeholder="نام کلینیک جدید"
+              value={newClinicName}
+              onChange={(e) => setNewClinicName(e.target.value)}
+              required
+            />
+            <Input
+              dir="ltr"
+              placeholder="slug-clinic"
+              value={newClinicSlug}
+              onChange={(e) => setNewClinicSlug(e.target.value)}
+              required
+            />
+            <div className="flex items-center gap-2">
+              <Button type="submit" size="sm" disabled={creatingClinic}>
+                {creatingClinic ? "در حال ثبت..." : "ایجاد کلینیک"}
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                onClick={() => setShowCreateClinicForm(false)}
+              >
+                انصراف
+              </Button>
+            </div>
+          </form>
+        )}
 
         <div className="flex flex-wrap gap-2 border-t border-border pt-3">
           <Button
@@ -489,7 +534,7 @@ export function TenantPanelPage({ currentPath }: { currentPath: string }) {
             onClick={() => navigate("/panel")}
           >
             <LayoutDashboard className="h-4 w-4" />
-            داشبورد ROI و اشتراک
+            داشبورد و اشتراک
           </Button>
           <Button
             size="sm"
@@ -568,7 +613,7 @@ export function TenantPanelPage({ currentPath }: { currentPath: string }) {
                   </CardTitle>
                 </CardHeader>
                 <CardContent className="text-xs text-muted-foreground">
-                  نرخ بازگشت سرمایه (ROI): {formatPersianNumber(roi?.roi_percent ?? 0)}٪
+                  نرخ بازگشت مراجعین: {formatPersianNumber(roi?.roi_percent ?? 0)}٪
                 </CardContent>
               </Card>
 
@@ -750,11 +795,10 @@ export function TenantPanelPage({ currentPath }: { currentPath: string }) {
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <Plus className="h-4 w-4 text-primary" />
-                افزودن خدمت قابل رزرو (`/api/services/`)
+                افزودن خدمت قابل رزرو
               </CardTitle>
               <CardDescription>
-                بازه یادآور پیش‌فرض (`default_followup_days`) پس از تکمیل هر نوبت
-                به‌صورت خودکار اعمال می‌شود
+                بازه یادآور پیش‌فرض پس از تکمیل هر نوبت به‌صورت خودکار اعمال می‌شود
               </CardDescription>
             </CardHeader>
             <CardContent>

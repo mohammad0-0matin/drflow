@@ -268,19 +268,29 @@ export const gatewayApi = {
       method: "POST",
       body,
     }),
-  getMyTenant: () => gatewayFetch<Tenant>("/api/tenants/my/"),
+  getMyTenants: () =>
+    gatewayFetch<{
+      count: number;
+      results: Tenant[];
+      active_tenant_id?: string | null;
+    }>("/api/tenants/my/"),
   updateMyTenant: (
     body: Partial<{
       name: string;
       business_category: string;
       requires_prepayment: boolean;
       prepayment_amount: string;
-    }>
+    }>,
+    tenantId?: string
   ) =>
-    gatewayFetch<Tenant>("/api/tenants/my/", {
-      method: "PATCH",
-      body,
-    }),
+    gatewayFetch<Tenant>(
+      tenantId ? `/api/tenants/my/?tenant_id=${encodeURIComponent(tenantId)}` : "/api/tenants/my/",
+      {
+        method: "PATCH",
+        tenantId,
+        body,
+      }
+    ),
   getMyTenantSettings: (tenantId: string) =>
     gatewayFetch<Tenant>(`/api/tenant-service/tenants/${tenantId}/`, {
       tenantId,

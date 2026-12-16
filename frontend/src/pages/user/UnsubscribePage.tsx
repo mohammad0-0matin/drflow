@@ -62,10 +62,10 @@ export function UnsubscribePage() {
     <div className="mx-auto flex max-w-2xl flex-col gap-6">
       <div>
         <h1 className="text-2xl font-extrabold text-foreground">
-          مدیریت ترجیحات ارتباطی و لغو اشتراک
+          لغو دریافت پیامک‌های یادآور
         </h1>
         <p className="text-sm text-muted-foreground">
-          در صورت تمایل به عدم دریافت پیام‌های یادآور از کلینیک، می‌توانید اشتراک خود را لغو کنید تا هم‌زمان در موتور بازگشت و سرویس اعلان اعمال شود.
+          در صورت تمایل به عدم دریافت پیامک‌های یادآور از کلینیک، می‌توانید از این بخش دریافت پیام را متوقف کنید.
         </p>
       </div>
 
@@ -73,10 +73,10 @@ export function UnsubscribePage() {
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <UserX className="h-4 w-4 text-primary" />
-            درخواست لغو دریافت پیام (`Opt-Out`)
+            درخواست لغو دریافت پیام
           </CardTitle>
           <CardDescription>
-            لغو اشتراک از طریق توکن اختصاصی پیام یا شماره تماس و انتخاب سازمان
+            لغو دریافت پیامک از طریق کد اختصاصی لغو پیامک یا شماره تماس و انتخاب کلینیک
           </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
@@ -87,7 +87,7 @@ export function UnsubscribePage() {
               variant={mode === "token" ? "primary" : "outline"}
               onClick={() => setMode("token")}
             >
-              با توکن لغو اشتراک
+              با کد اختصاصی لغو پیامک
             </Button>
             <Button
               type="button"
@@ -95,19 +95,24 @@ export function UnsubscribePage() {
               variant={mode === "contact" ? "primary" : "outline"}
               onClick={() => setMode("contact")}
             >
-              با شماره تماس و سازمان
+              با شماره تماس و کلینیک
             </Button>
           </div>
 
           <form onSubmit={handleSubmit} className="flex flex-col gap-3">
             {mode === "token" ? (
-              <Input
-                placeholder="توکن لغو اشتراک (نمونه دمو: UNSUBARIA1042)"
-                value={token}
-                onChange={(e) => setToken(e.target.value)}
-                dir="ltr"
-                required
-              />
+              <div className="flex flex-col gap-1.5">
+                <Input
+                  placeholder="کد اختصاصی لغو پیامک (مثلاً UNSUBARIA1042)"
+                  value={token}
+                  onChange={(e) => setToken(e.target.value)}
+                  dir="ltr"
+                  required
+                />
+                <p className="text-xs text-muted-foreground">
+                  این کد به‌صورت خودکار در لینک پیامک‌های یادآور کلینیک قرار دارد.
+                </p>
+              </div>
             ) : (
               <>
                 <Select

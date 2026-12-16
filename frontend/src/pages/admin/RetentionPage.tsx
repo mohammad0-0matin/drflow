@@ -231,7 +231,7 @@ export function RetentionPage({ onOpenUserFollowUp }: RetentionPageProps) {
       } else {
         const res = await gatewayApi.processDueSchedules(activeTenantId);
         const droppedText = res.dropped_count
-          ? ` و ${formatPersianNumber(res.dropped_count)} یادآور منقضی‌شده رها (dropped) شد`
+          ? ` و ${formatPersianNumber(res.dropped_count)} یادآور منقضی‌شده متوقف شد`
           : "";
         setFeedback(
           `پردازش انجام شد: ${formatPersianNumber(res.queued_count)} زمان‌بندی در صف ارسال قرار گرفت${droppedText}.`
@@ -251,7 +251,7 @@ export function RetentionPage({ onOpenUserFollowUp }: RetentionPageProps) {
         setSchedules((prev) =>
           prev.map((s) => (s.id === scheduleId ? { ...s, status: "dropped" } : s))
         );
-        setFeedback("وضعیت یادآور به رهاشده (dropped) تغییر یافت و ارسال متوقف شد.");
+        setFeedback("وضعیت یادآور به رهاشده تغییر یافت و ارسال متوقف شد.");
       } else {
         const updated = await gatewayApi.markScheduleDropped(
           activeTenantId,
@@ -260,7 +260,7 @@ export function RetentionPage({ onOpenUserFollowUp }: RetentionPageProps) {
         setSchedules((prev) =>
           prev.map((s) => (s.id === scheduleId ? updated : s))
         );
-        setFeedback("وضعیت یادآور به رهاشده (dropped) تغییر یافت.");
+        setFeedback("وضعیت یادآور به رهاشده تغییر یافت.");
       }
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "خطا در تغییر وضعیت یادآور");
@@ -275,12 +275,12 @@ export function RetentionPage({ onOpenUserFollowUp }: RetentionPageProps) {
             موتور بازگشت بیمار و زمان‌بندی‌ها
           </h1>
           <p className="text-sm text-muted-foreground">
-            مدیریت پرونده بیماران، قوانین بازگشت (`RetentionRule`)، ثبت مراجعه و پردازش سررسیدها
+            مدیریت پرونده بیماران، قوانین بازگشت، ثبت مراجعه و پردازش سررسیدها
           </p>
         </div>
         <Button onClick={() => void handleProcessDue()}>
           <Play className="h-4 w-4" />
-          پردازش سررسیدها (Process Due)
+          پردازش سررسیدها
         </Button>
       </div>
 
@@ -410,9 +410,9 @@ export function RetentionPage({ onOpenUserFollowUp }: RetentionPageProps) {
 
       <Card>
         <CardHeader>
-          <CardTitle>زمان‌بندی‌های پیگیری (`FollowUpSchedule`)</CardTitle>
+          <CardTitle>زمان‌بندی‌های پیگیری</CardTitle>
           <CardDescription>
-            هر زمان‌بندی دارای `token_code` یکتا برای تایید بازگشت توسط بیمار در بخش کاربری است
+            هر زمان‌بندی دارای کد پیگیری یکتا برای تایید بازگشت توسط بیمار در بخش کاربری است
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -477,7 +477,7 @@ export function RetentionPage({ onOpenUserFollowUp }: RetentionPageProps) {
                                 variant="destructive"
                                 onClick={() => void handleMarkDropped(sch.id)}
                               >
-                                رهاشده (`dropped`)
+                                رهاشده
                               </Button>
                             )}
                         </div>

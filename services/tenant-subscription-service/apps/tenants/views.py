@@ -1,6 +1,7 @@
 """DRF ViewSets for Tenants and TenantUsers."""
 
 from django.db import transaction
+from django.db.models import Q
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied, ValidationError
@@ -15,7 +16,11 @@ from apps.accounts.serializers import UserProfileSerializer
 from apps.core.context import get_current_correlation_id
 from apps.core.models import ActivityLog, record_activity
 from apps.core.permissions import RequireValidTenant
-from apps.events.contracts import TENANT_CREATED, build_tenant_created_payload
+from apps.events.contracts import (
+    TENANT_CREATED,
+    TENANT_UPDATED,
+    build_tenant_created_payload,
+)
 from apps.events.publisher import publish_event
 from apps.subscriptions.models import Subscription
 from apps.tenants.models import Tenant, TenantUser
@@ -23,7 +28,7 @@ from apps.tenants.serializers import TenantSerializer, TenantUserSerializer
 
 
 class TenantViewSet(viewsets.ModelViewSet):
-    """Tenant CRUD, self-service clinic creation (linking user.tenant + fresh JWT), and /my/."""
+    """Tenant CRUD, multi-clinic ownership (1 user -> N clinics), and /my/."""
 
     queryset = Tenant.objects.all()
     serializer_class = TenantSerializer
@@ -37,7 +42,12 @@ class TenantViewSet(viewsets.ModelViewSet):
             self.request, "correlation_id", get_current_correlation_id()
         )
         with transaction.atomic():
-            tenant = serializer.save()
+            owner = (
+                auth_user
+                if auth_user is not None and not auth_user.is_platform_admin
+                else None
+            )
+            tenant = serializer.save(owner=owner)
             if auth_user is not None and not auth_user.is_platform_admin:
                 auth_user.tenant = tenant
                 auth_user.save(update_fields=["tenant", "updated_at"])
@@ -76,19 +86,34 @@ class TenantViewSet(viewsets.ModelViewSet):
 
     @action(detail=False, methods=["get", "patch"], url_path="my")
     def my(self, request):
-        """Return or update the clinic/tenant attached to the authenticated user."""
+        """List all clinics owned by the authenticated user, or update one of their clinics."""
         user = get_authenticated_user(request)
-        if user.tenant is None:
-            return Response(
-                {"detail": "شما هنوز هیچ کلینیک یا کسب‌وکاری ثبت نکرده‌اید."},
-                status=status.HTTP_404_NOT_FOUND,
-            )
+        owned_qs = Tenant.objects.filter(
+            Q(owner=user) | Q(id=user.tenant_id)
+        ).distinct()
 
         if request.method == "PATCH":
+            target_id = (
+                request.data.get("tenant_id")
+                or request.headers.get("X-Tenant-ID")
+                or user.tenant_id
+            )
+            target_clinic = (
+                owned_qs.filter(id=target_id).first() if target_id else None
+            )
+            if target_clinic is None:
+                return Response(
+                    {"detail": "کلینیک مورد نظر یافت نشد یا متعلق به شما نیست."},
+                    status=status.HTTP_404_NOT_FOUND,
+                )
+
             serializer = self.get_serializer(
-                user.tenant, data=request.data, partial=True
+                target_clinic, data=request.data, partial=True
             )
             serializer.is_valid(raise_exception=True)
+            correlation_id = getattr(
+                request, "correlation_id", get_current_correlation_id()
+            )
             with transaction.atomic():
                 tenant = serializer.save()
                 record_activity(
@@ -97,14 +122,37 @@ class TenantViewSet(viewsets.ModelViewSet):
                     actor_id=str(user.id),
                     action="tenant.updated",
                     description=f"تنظیمات سازمان «{tenant.name}» به‌روزرسانی شد.",
-                    correlation_id=getattr(request, "correlation_id", None),
-                    metadata={"requires_prepayment": tenant.requires_prepayment},
+                    correlation_id=correlation_id,
+                    metadata={
+                        "requires_prepayment": tenant.requires_prepayment,
+                        "prepayment_amount": str(tenant.prepayment_amount),
+                    },
+                )
+                payload = build_tenant_created_payload(tenant)
+                transaction.on_commit(
+                    lambda: publish_event(
+                        event_type=TENANT_UPDATED,
+                        tenant_id=tenant.id,
+                        payload=payload,
+                        correlation_id=correlation_id,
+                    )
                 )
             return Response(self.get_serializer(tenant).data, status=status.HTTP_200_OK)
 
-        return Response(self.get_serializer(user.tenant).data, status=status.HTTP_200_OK)
+        clinics = list(owned_qs)
+        return Response(
+            {
+                "count": len(clinics),
+                "results": self.get_serializer(clinics, many=True).data,
+                "active_tenant_id": str(user.tenant_id) if user.tenant_id else None,
+            },
+            status=status.HTTP_200_OK,
+        )
 
     def perform_update(self, serializer):
+        correlation_id = getattr(
+            self.request, "correlation_id", get_current_correlation_id()
+        )
         with transaction.atomic():
             tenant = serializer.save()
             record_activity(
@@ -112,8 +160,17 @@ class TenantViewSet(viewsets.ModelViewSet):
                 actor_type=ActivityLog.ActorType.ADMIN,
                 action="tenant.updated",
                 description=f"اطلاعات سازمان «{tenant.name}» به‌روزرسانی شد.",
-                correlation_id=getattr(self.request, "correlation_id", None),
+                correlation_id=correlation_id,
                 metadata={"is_active": tenant.is_active},
+            )
+            payload = build_tenant_created_payload(tenant)
+            transaction.on_commit(
+                lambda: publish_event(
+                    event_type=TENANT_UPDATED,
+                    tenant_id=tenant.id,
+                    payload=payload,
+                    correlation_id=correlation_id,
+                )
             )
 
 

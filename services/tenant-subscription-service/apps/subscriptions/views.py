@@ -32,6 +32,39 @@ class SubscriptionPlanViewSet(viewsets.ModelViewSet):
     queryset = SubscriptionPlan.objects.all()
     serializer_class = SubscriptionPlanSerializer
 
+    def get_queryset(self):
+        if not SubscriptionPlan.objects.exists():
+            SubscriptionPlan.objects.get_or_create(
+                code="starter",
+                defaults={
+                    "name": "پلن پایه کلینیک",
+                    "monthly_price": "950000.00",
+                    "message_quota": 1000,
+                    "max_users": 3,
+                    "max_customers": 500,
+                    "features_json": {"sms": True, "roi_analytics": True},
+                    "is_active": True,
+                },
+            )
+            SubscriptionPlan.objects.get_or_create(
+                code="pro_monthly",
+                defaults={
+                    "name": "پلن حرفه‌ای رشد",
+                    "monthly_price": "2400000.00",
+                    "message_quota": 10000,
+                    "max_users": 15,
+                    "max_customers": 5000,
+                    "features_json": {
+                        "sms": True,
+                        "email": True,
+                        "roi_analytics": True,
+                        "auto_recall": True,
+                    },
+                    "is_active": True,
+                },
+            )
+        return SubscriptionPlan.objects.all()
+
 
 class SubscriptionViewSet(viewsets.ModelViewSet):
     """Tenant-isolated CRUD + lifecycle actions (activate / suspend) for Subscriptions."""

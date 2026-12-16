@@ -219,6 +219,7 @@ export interface AuthUser {
   full_name: string;
   is_platform_admin: boolean;
   tenant_id: string | null;
+  tenant_ids?: string[];
   tenant_name: string;
   has_password: boolean;
   is_active: boolean;
@@ -229,6 +230,7 @@ export interface AuthMeResponse {
   user: AuthUser;
   is_platform_admin?: boolean;
   tenant_id?: string | null;
+  tenant_ids?: string[];
   subscription: Subscription | null;
 }
 

@@ -74,7 +74,7 @@ export function NotificationsPage() {
       } else {
         const updated = await gatewayApi.retryDispatch(activeTenantId, dispatchId);
         setDispatches((prev) => prev.map((d) => (d.id === dispatchId ? updated : d)));
-        setFeedback("تلاش مجدد ارسال انجام و نتیجه در DeliveryLog ثبت شد.");
+        setFeedback("تلاش مجدد ارسال انجام و نتیجه ثبت شد.");
       }
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "خطا در تلاش مجدد ارسال");
@@ -107,7 +107,7 @@ export function NotificationsPage() {
           اعلان‌ها، لاگ تحویل و ترجیحات مخاطبان
         </h1>
         <p className="text-sm text-muted-foreground">
-          مشاهده وضعیت ارسال پیام‌های یادآور (`MessageDispatch`)، جزئیات تلاش‌ها (`DeliveryLog`) و لغو اشتراک مخاطبان
+          مشاهده وضعیت ارسال پیام‌های یادآور، جزئیات تحویل و لغو اشتراک مخاطبان
         </p>
       </div>
 
@@ -197,7 +197,7 @@ export function NotificationsPage() {
                   {d.delivery_logs && d.delivery_logs.length > 0 && (
                     <div className="rounded-lg border border-border bg-card p-3">
                       <p className="mb-2 text-xs font-semibold text-muted-foreground">
-                        تاریخچه تلاش‌های تحویل (`DeliveryLog`)
+                        تاریخچه تلاش‌های تحویل
                       </p>
                       <div className="flex flex-col gap-1.5">
                         {d.delivery_logs.map((log) => (

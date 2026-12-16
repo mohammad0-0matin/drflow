@@ -76,12 +76,10 @@ export function TenantProvider({ children }: { children: ReactNode }) {
     applySessionUpdate,
     loginDemoUser,
   } = useAuth();
-  const [tenants, setTenants] = useState<Tenant[]>(DEMO_TENANTS);
-  const [activeTenantId, setActiveTenantIdState] =
-    useState<string>(DEMO_TENANT_A_ID);
+  const [tenants, setTenants] = useState<Tenant[]>([]);
+  const [activeTenantId, setActiveTenantIdState] = useState<string>("");
   const [plans, setPlans] = useState<SubscriptionPlan[]>(DEMO_PLANS);
-  const [subscriptions, setSubscriptions] =
-    useState<Subscription[]>(DEMO_SUBSCRIPTIONS);
+  const [subscriptions, setSubscriptions] = useState<Subscription[]>([]);
   const [isDemoMode, setIsDemoMode] = useState<boolean>(false);
   const [connectionNotice, setConnectionNotice] = useState<string | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
@@ -124,7 +122,19 @@ export function TenantProvider({ children }: { children: ReactNode }) {
           "اتصال به سرور برقرار نشد؛ رابط کاربری در حالت دموی تعاملی اجرا می‌شود."
         );
         if (user && !user.is_platform_admin) {
-          setActiveTenantIdState(user.tenant_id || "");
+          if (user.tenant_id) {
+            setTenants(DEMO_TENANTS.filter((t) => t.id === user.tenant_id));
+            setSubscriptions(DEMO_SUBSCRIPTIONS);
+            setActiveTenantIdState(user.tenant_id);
+          } else {
+            setTenants([]);
+            setSubscriptions([]);
+            setActiveTenantIdState("");
+          }
+        } else {
+          setTenants(DEMO_TENANTS);
+          setSubscriptions(DEMO_SUBSCRIPTIONS);
+          setActiveTenantIdState(DEMO_TENANT_A_ID);
         }
         setLoading(false);
         return;
@@ -151,34 +161,30 @@ export function TenantProvider({ children }: { children: ReactNode }) {
           setSubscriptions([]);
         }
       } else if (user) {
-        const livePlans = await gatewayApi.listPlans().catch(() => DEMO_PLANS);
+        const [livePlans, myRes] = await Promise.all([
+          gatewayApi.listPlans().catch(() => DEMO_PLANS),
+          gatewayApi.getMyTenants().catch(() => ({
+            count: 0,
+            results: [] as Tenant[],
+            active_tenant_id: user.tenant_id,
+          })),
+        ]);
         setPlans(livePlans.length > 0 ? livePlans : DEMO_PLANS);
         setIsDemoMode(false);
         setConnectionNotice(null);
 
-        if (user.tenant_id) {
-          setActiveTenantIdState(user.tenant_id);
-          try {
-            const myTenant = await gatewayApi.getMyTenant();
-            setTenants([myTenant]);
-          } catch {
-            setTenants([
-              {
-                id: user.tenant_id,
-                name: user.tenant_name || "کلینیک من",
-                slug: "my-clinic",
-                business_category: "clinic",
-                requires_prepayment: false,
-                prepayment_amount: "0",
-                timezone: "Asia/Tehran",
-                locale: "fa-IR",
-                is_active: true,
-                created_at: user.created_at,
-                updated_at: user.created_at,
-              },
-            ]);
-          }
-          await loadSubscriptionsForTenant(user.tenant_id, false);
+        const ownedTenants = myRes.results || [];
+        setTenants(ownedTenants);
+
+        const resolvedTenantId =
+          ownedTenants.find((t) => t.id === activeTenantId)?.id ||
+          ownedTenants.find((t) => t.id === (myRes.active_tenant_id || user.tenant_id))?.id ||
+          ownedTenants[0]?.id ||
+          "";
+
+        if (resolvedTenantId) {
+          setActiveTenantIdState(resolvedTenantId);
+          await loadSubscriptionsForTenant(resolvedTenantId, false);
         } else {
           setActiveTenantIdState("");
           setSubscriptions([]);
@@ -205,6 +211,9 @@ export function TenantProvider({ children }: { children: ReactNode }) {
             }))
           );
           setActiveTenantIdState(pub.results[0].tenant_id);
+        } else {
+          setTenants([]);
+          setActiveTenantIdState("");
         }
       }
     } catch (err) {
@@ -213,16 +222,22 @@ export function TenantProvider({ children }: { children: ReactNode }) {
         setConnectionNotice(
           "اتصال به سرور برقرار نشد؛ رابط کاربری در حالت دموی تعاملی اجرا می‌شود."
         );
-        setTenants(DEMO_TENANTS);
         setPlans(DEMO_PLANS);
-        setSubscriptions(DEMO_SUBSCRIPTIONS);
-        setActiveTenantIdState(
-          user
-            ? user.is_platform_admin
-              ? DEMO_TENANT_A_ID
-              : user.tenant_id || ""
-            : DEMO_TENANT_A_ID
-        );
+        if (user && !user.is_platform_admin) {
+          if (user.tenant_id) {
+            setTenants(DEMO_TENANTS.filter((t) => t.id === user.tenant_id));
+            setSubscriptions(DEMO_SUBSCRIPTIONS);
+            setActiveTenantIdState(user.tenant_id);
+          } else {
+            setTenants([]);
+            setSubscriptions([]);
+            setActiveTenantIdState("");
+          }
+        } else {
+          setTenants(DEMO_TENANTS);
+          setSubscriptions(DEMO_SUBSCRIPTIONS);
+          setActiveTenantIdState(DEMO_TENANT_A_ID);
+        }
       } else {
         setConnectionNotice(
           err instanceof Error ? err.message : "خطا در دریافت اطلاعات کلینیک‌ها"
@@ -246,19 +261,25 @@ export function TenantProvider({ children }: { children: ReactNode }) {
 
   const setActiveTenantId = useCallback(
     (id: string) => {
-      if (user && !user.is_platform_admin && user.tenant_id && id !== user.tenant_id) {
+      if (
+        user &&
+        !user.is_platform_admin &&
+        id &&
+        !tenants.some((t) => t.id === id) &&
+        user.tenant_id !== id
+      ) {
         return;
       }
       setActiveTenantIdState(id);
-      if (!isDemoMode && id && user && (user.is_platform_admin || user.tenant_id === id)) {
+      if (!isDemoMode && id && user) {
         void loadSubscriptionsForTenant(id, false);
       }
     },
-    [isDemoMode, loadSubscriptionsForTenant, user]
+    [isDemoMode, loadSubscriptionsForTenant, tenants, user]
   );
 
   const refreshTenantData = useCallback(async () => {
-    if (!isDemoMode && activeTenantId && user && (user.is_platform_admin || user.tenant_id === activeTenantId)) {
+    if (!isDemoMode && activeTenantId && user) {
       await loadSubscriptionsForTenant(activeTenantId, false);
     }
   }, [activeTenantId, isDemoMode, loadSubscriptionsForTenant, user]);
@@ -333,7 +354,7 @@ export function TenantProvider({ children }: { children: ReactNode }) {
       }
       const updated = user?.is_platform_admin
         ? await gatewayApi.updateMyTenantSettings(tenantId, body)
-        : await gatewayApi.updateMyTenant(body);
+        : await gatewayApi.updateMyTenant(body, tenantId);
       setTenants((prev) => prev.map((t) => (t.id === tenantId ? updated : t)));
       return updated;
     },
@@ -439,10 +460,7 @@ export function TenantProvider({ children }: { children: ReactNode }) {
   );
 
   const applySubscriptionUpdate = useCallback((sub: Subscription) => {
-    setSubscriptions((prev) => {
-      const exists = prev.some((s) => s.id === sub.id);
-      return exists ? prev.map((s) => (s.id === sub.id ? sub : s)) : [sub, ...prev];
-    });
+    setSubscriptions((prev) => [sub, ...prev.filter((s) => s.id !== sub.id)]);
   }, []);
 
   const activeTenant = useMemo(

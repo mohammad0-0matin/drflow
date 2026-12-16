@@ -135,7 +135,7 @@ export function FollowUpPortalPage({ initialToken = "" }: FollowUpPortalPageProp
           پورتال عمومی تایید یادآور و رزرو بازگشت
         </h1>
         <p className="text-sm text-muted-foreground">
-          مراجعه‌کنندگان بدون نیاز به ورود به پنل ادمین می‌توانند با کد پیگیری (`token_code`) نوبت یادآور خود را مشاهده و تایید کنند.
+          مراجعه‌کنندگان بدون نیاز به ورود به پنل ادمین می‌توانند با کد پیگیری یادآور، نوبت خود را مشاهده و تایید کنند.
         </p>
       </div>
 

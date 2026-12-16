@@ -11,12 +11,16 @@ from apps.accounts.models import User
 def issue_access_token(user: User) -> str:
     now = datetime.now(timezone.utc)
     exp = now + timedelta(seconds=settings.JWT_ACCESS_TTL_SECONDS)
+    owned_ids = [str(tid) for tid in user.owned_tenants.values_list("id", flat=True)]
+    if user.tenant_id and str(user.tenant_id) not in owned_ids:
+        owned_ids.append(str(user.tenant_id))
     payload = {
         "sub": str(user.id),
         "user_id": str(user.id),
         "phone": user.phone,
         "is_platform_admin": bool(user.is_platform_admin),
         "tenant_id": str(user.tenant_id) if user.tenant_id else None,
+        "tenant_ids": owned_ids,
         "iat": int(now.timestamp()),
         "exp": int(exp.timestamp()),
     }

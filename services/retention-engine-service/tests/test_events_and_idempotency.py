@@ -211,6 +211,29 @@ class RetentionConsumerIdempotencyTests(TestCase):
         self.assertEqual(process_incoming_event(tenant_evt)["status"], "processed")
         snap = TenantSnapshot.objects.get(tenant_id=self.tenant_id)
         self.assertEqual(snap.tenant_name, "کلینیک نور")
+        self.assertFalse(snap.requires_prepayment)
+
+        # 1b. tenant.updated -> updates prepayment settings on TenantSnapshot
+        tenant_updated_evt = {
+            "event_id": str(uuid.uuid4()),
+            "event_type": "tenant.updated",
+            "event_version": "1.0",
+            "tenant_id": str(self.tenant_id),
+            "correlation_id": str(uuid.uuid4()),
+            "timestamp": "2026-12-10T06:02:00Z",
+            "producer": "tenant-subscription-service",
+            "payload": {
+                "tenant_name": "کلینیک نور",
+                "slug": "noor-clinic",
+                "status": "active",
+                "requires_prepayment": True,
+                "prepayment_amount": "250000.00",
+            },
+        }
+        self.assertEqual(process_incoming_event(tenant_updated_evt)["status"], "processed")
+        snap.refresh_from_db()
+        self.assertTrue(snap.requires_prepayment)
+        self.assertEqual(str(snap.prepayment_amount), "250000.00")
 
         # 2. subscription.suspended -> pauses pending schedules
         suspend_evt = {

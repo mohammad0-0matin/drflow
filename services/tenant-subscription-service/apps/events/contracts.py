@@ -9,6 +9,7 @@ from apps.core.context import get_current_correlation_id
 EVENT_VERSION = "1.0"
 
 TENANT_CREATED = "tenant.created"
+TENANT_UPDATED = "tenant.updated"
 SUBSCRIPTION_ACTIVATED = "subscription.activated"
 SUBSCRIPTION_SUSPENDED = "subscription.suspended"
 NOTIFICATION_DISPATCHED = "notification.dispatched"

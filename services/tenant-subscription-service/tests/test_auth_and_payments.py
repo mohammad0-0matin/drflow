@@ -137,14 +137,16 @@ class DualAuthAndPaymentTests(APITestCase):
         )
         initial_token = otp_ver.json()["access_token"]
 
-        # Before creating a clinic, /api/tenants/my/ returns 404
+        # Before creating a clinic, /api/tenants/my/ returns empty list (count=0)
         res_my_empty = self.client.get(
             "/api/tenants/my/",
             HTTP_AUTHORIZATION=f"Bearer {initial_token}",
         )
-        self.assertEqual(res_my_empty.status_code, status.HTTP_404_NOT_FOUND)
+        self.assertEqual(res_my_empty.status_code, status.HTTP_200_OK)
+        self.assertEqual(res_my_empty.json()["count"], 0)
+        self.assertEqual(res_my_empty.json()["results"], [])
 
-        # User creates clinic via POST /api/tenants/ -> links user.tenant and returns fresh JWT
+        # User creates clinic 1 via POST /api/tenants/ -> links owner and returns fresh JWT
         res_create = self.client.post(
             "/api/tenants/",
             data={
@@ -165,16 +167,66 @@ class DualAuthAndPaymentTests(APITestCase):
 
         new_claims = decode_access_token(new_token)
         self.assertEqual(new_claims["tenant_id"], clinic_id)
+        self.assertIn(clinic_id, new_claims["tenant_ids"])
         self.assertFalse(new_claims["is_platform_admin"])
 
-        # GET /api/tenants/my/ now returns the user's clinic
+        # GET /api/tenants/my/ now returns the user's clinic in results
         res_my = self.client.get(
             "/api/tenants/my/",
             HTTP_AUTHORIZATION=f"Bearer {new_token}",
         )
         self.assertEqual(res_my.status_code, status.HTTP_200_OK)
-        self.assertEqual(res_my.json()["id"], clinic_id)
-        self.assertEqual(res_my.json()["name"], "کلینیک لبخند نو")
+        self.assertEqual(res_my.json()["count"], 1)
+        self.assertEqual(res_my.json()["results"][0]["id"], clinic_id)
+        self.assertEqual(res_my.json()["results"][0]["name"], "کلینیک لبخند نو")
+
+        # User can create a second clinic (1 user -> N clinics)
+        res_create_2 = self.client.post(
+            "/api/tenants/",
+            data={
+                "name": "کلینیک پوست مهر",
+                "slug": "mehr-skin-clinic",
+                "business_category": "beauty",
+            },
+            format="json",
+            HTTP_AUTHORIZATION=f"Bearer {new_token}",
+        )
+        self.assertEqual(res_create_2.status_code, status.HTTP_201_CREATED)
+        clinic_2_id = res_create_2.json()["id"]
+        claims_2 = decode_access_token(res_create_2.json()["access_token"])
+        self.assertIn(clinic_id, claims_2["tenant_ids"])
+        self.assertIn(clinic_2_id, claims_2["tenant_ids"])
+
+        res_my_2 = self.client.get(
+            "/api/tenants/my/",
+            HTTP_AUTHORIZATION=f"Bearer {res_create_2.json()['access_token']}",
+        )
+        self.assertEqual(res_my_2.status_code, status.HTTP_200_OK)
+        self.assertEqual(res_my_2.json()["count"], 2)
+
+        # PATCH /api/tenants/my/ updates prepayment settings and publishes tenant.updated
+        with patch("apps.tenants.views.publish_event") as mock_pub:
+            with self.captureOnCommitCallbacks(execute=True):
+                res_patch = self.client.patch(
+                    f"/api/tenants/my/?tenant_id={clinic_2_id}",
+                    data={"requires_prepayment": True, "prepayment_amount": "150000.00"},
+                    format="json",
+                    HTTP_AUTHORIZATION=f"Bearer {res_create_2.json()['access_token']}",
+                )
+            self.assertEqual(res_patch.status_code, status.HTTP_200_OK)
+            self.assertTrue(res_patch.json()["requires_prepayment"])
+            self.assertEqual(mock_pub.call_count, 1)
+            self.assertEqual(mock_pub.call_args.kwargs["event_type"], "tenant.updated")
+
+    def test_plans_endpoint_auto_seeds_default_plans_when_empty(self):
+        SubscriptionPlan.objects.all().delete()
+        self.assertEqual(SubscriptionPlan.objects.count(), 0)
+        res = self.client.get("/api/plans/")
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        data = res.json()
+        items = data.get("results", data)
+        self.assertGreaterEqual(len(items), 2)
+        self.assertEqual(SubscriptionPlan.objects.count(), 2)
 
     def test_expired_otp_is_rejected(self):
         otp = OTPCode.issue_for_phone("09129990000")

@@ -416,6 +416,8 @@ describe("DrFlow Unified Access RTL Frontend", () => {
     expect(
       await screen.findByText(/پورتال عمومی تایید یادآور و رزرو بازگشت/i)
     ).toBeInTheDocument();
+    expect(screen.getByText(/کد پیگیری یادآور/i)).toBeInTheDocument();
+    expect(screen.queryByText(/token_code/i)).not.toBeInTheDocument();
     expect(await screen.findByText("سارا محمدی")).toBeInTheDocument();
 
     fireEvent.click(screen.getByText("تایید و ثبت درخواست بازگشت"));
@@ -425,8 +427,12 @@ describe("DrFlow Unified Access RTL Frontend", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "لغو اشتراک" }));
     expect(
-      await screen.findByText(/مدیریت ترجیحات ارتباطی و لغو اشتراک/i)
+      await screen.findByText(/لغو دریافت پیامک‌های یادآور/i)
     ).toBeInTheDocument();
+    expect(
+      screen.getByPlaceholderText(/کد اختصاصی لغو پیامک/i)
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Opt-Out/i)).not.toBeInTheDocument();
 
     fireEvent.click(
       screen.getByRole("button", { name: "لغو اشتراک دریافت پیام" })
@@ -434,5 +440,62 @@ describe("DrFlow Unified Access RTL Frontend", () => {
     expect(
       await screen.findByText(/لغو اشتراک پیام‌های یادآور در حالت دمو ثبت شد/i)
     ).toBeInTheDocument();
+  });
+
+  it("shows empty clinic onboarding (and never auto-selects demo clinic) for a newly registered user", async () => {
+    localStorage.setItem("drflow_access_token", "live-jwt-new-user");
+    window.history.pushState({}, "", "/panel");
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url.includes("/api/auth/me/")) {
+        return new Response(
+          JSON.stringify({
+            user: {
+              id: "user-new",
+              phone: "09128889900",
+              full_name: "کاربر جدید",
+              is_platform_admin: false,
+              tenant_id: null,
+              tenant_ids: [],
+              tenant_name: "",
+              has_password: false,
+              is_active: true,
+              created_at: "2026-12-16T00:00:00Z",
+            },
+            is_platform_admin: false,
+            tenant_id: null,
+            tenant_ids: [],
+            subscription: null,
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      }
+      if (url.includes("/api/tenants/my/")) {
+        return new Response(
+          JSON.stringify({ count: 0, results: [], active_tenant_id: null }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      }
+      if (url.includes("/api/plans/")) {
+        return new Response(JSON.stringify([]), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      return new Response(JSON.stringify([]), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    });
+
+    render(<App />);
+
+    expect(
+      await screen.findByText(/ثبت کلینیک جدید/i)
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(/کلینیک لبخند پارسیان/i)
+    ).not.toBeInTheDocument();
   });
 });

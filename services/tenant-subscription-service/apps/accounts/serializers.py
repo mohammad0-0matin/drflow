@@ -27,6 +27,7 @@ class SetPasswordSerializer(serializers.Serializer):
 class UserProfileSerializer(serializers.ModelSerializer):
     has_password = serializers.BooleanField(read_only=True)
     tenant_name = serializers.CharField(source="tenant.name", read_only=True, default="")
+    tenant_ids = serializers.SerializerMethodField()
 
     class Meta:
         model = User
@@ -36,9 +37,16 @@ class UserProfileSerializer(serializers.ModelSerializer):
             "full_name",
             "is_platform_admin",
             "tenant_id",
+            "tenant_ids",
             "tenant_name",
             "has_password",
             "is_active",
             "created_at",
         ]
         read_only_fields = fields
+
+    def get_tenant_ids(self, obj: User) -> list[str]:
+        ids = [str(tid) for tid in obj.owned_tenants.values_list("id", flat=True)]
+        if obj.tenant_id and str(obj.tenant_id) not in ids:
+            ids.append(str(obj.tenant_id))
+        return ids

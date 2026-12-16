@@ -16,6 +16,7 @@ from apps.events.contracts import (
     SUBSCRIPTION_ACTIVATED,
     SUBSCRIPTION_SUSPENDED,
     TENANT_CREATED,
+    TENANT_UPDATED,
 )
 from apps.events.models import ProcessedEvent
 from apps.retention.models import FollowUpSchedule, Patient
@@ -24,6 +25,7 @@ logger = logging.getLogger(__name__)
 
 CONSUMED_ROUTING_KEYS = (
     TENANT_CREATED,
+    TENANT_UPDATED,
     SUBSCRIPTION_ACTIVATED,
     SUBSCRIPTION_SUSPENDED,
     NOTIFICATION_DISPATCHED,
@@ -86,6 +88,7 @@ def process_incoming_event(event: dict) -> dict:
 
         handlers = {
             TENANT_CREATED: _handle_tenant_created,
+            TENANT_UPDATED: _handle_tenant_created,
             SUBSCRIPTION_ACTIVATED: _handle_subscription_activated,
             SUBSCRIPTION_SUSPENDED: _handle_subscription_suspended,
             NOTIFICATION_DISPATCHED: _handle_notification_dispatched,

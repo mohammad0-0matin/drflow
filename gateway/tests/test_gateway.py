@@ -394,3 +394,36 @@ def test_gateway_activity_logs_recorded_and_filterable(gateway_client, tmp_path)
     lines = log_file.read_text(encoding="utf-8").strip().splitlines()
     assert len(lines) == 2
     assert json.loads(lines[0])["correlation_id"] == corr_a
+
+
+def test_multi_clinic_tenant_ids_switching_and_rejection(gateway_client):
+    client, captured = gateway_client
+    clinic_1 = str(uuid.uuid4())
+    clinic_2 = str(uuid.uuid4())
+    other_clinic = str(uuid.uuid4())
+
+    token = jwt.encode(
+        {
+            "sub": str(uuid.uuid4()),
+            "is_platform_admin": False,
+            "tenant_id": clinic_1,
+            "tenant_ids": [clinic_1, clinic_2],
+        },
+        settings.JWT_SECRET_KEY,
+        algorithm=settings.JWT_ALGORITHM,
+    )
+
+    # Accessing clinic_2 via X-Tenant-ID succeeds and forwards clinic_2
+    res_ok = client.get(
+        "/api/patients/",
+        headers={"Authorization": f"Bearer {token}", "X-Tenant-ID": clinic_2},
+    )
+    assert res_ok.status_code == 200
+    assert captured[-1].headers.get("X-Tenant-ID") == clinic_2
+
+    # Accessing an unowned clinic is rejected with 403
+    res_forbidden = client.get(
+        "/api/patients/",
+        headers={"Authorization": f"Bearer {token}", "X-Tenant-ID": other_clinic},
+    )
+    assert res_forbidden.status_code == 403

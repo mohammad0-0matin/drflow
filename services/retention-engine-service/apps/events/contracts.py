@@ -14,6 +14,7 @@ RETENTION_CONVERSION_RECORDED = "retention.conversion_recorded"
 
 # Consumed events
 TENANT_CREATED = "tenant.created"
+TENANT_UPDATED = "tenant.updated"
 SUBSCRIPTION_ACTIVATED = "subscription.activated"
 SUBSCRIPTION_SUSPENDED = "subscription.suspended"
 NOTIFICATION_DISPATCHED = "notification.dispatched"

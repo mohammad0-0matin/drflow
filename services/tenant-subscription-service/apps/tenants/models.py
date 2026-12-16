@@ -12,6 +12,13 @@ class Tenant(models.Model):
     """Independent SaaS organization / clinic tenant."""
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    owner = models.ForeignKey(
+        "accounts.User",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="owned_tenants",
+    )
     name = models.CharField(max_length=255)
     slug = models.SlugField(max_length=120, unique=True)
     business_category = models.CharField(max_length=64, default="clinic")
