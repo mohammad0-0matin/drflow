@@ -30,7 +30,7 @@ export function CardTitle({
 }: HTMLAttributes<HTMLHeadingElement>) {
   return (
     <h3
-      className={`text-base font-bold leading-tight text-foreground ${className}`}
+      className={`text-lg font-bold leading-snug text-foreground ${className}`}
       {...props}
     >
       {children}

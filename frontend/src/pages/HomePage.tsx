@@ -49,43 +49,43 @@ export function HomePage() {
   const roleAction = getRoleHomePath();
 
   return (
-    <div className="flex flex-col gap-8">
+    <div className="flex flex-col gap-10">
       {/* Hero Section */}
-      <section className="relative overflow-hidden rounded-2xl border border-border bg-card p-6 shadow-sm sm:p-10">
-        <div className="mx-auto flex max-w-4xl flex-col items-center gap-6 text-center">
-          <Badge variant="primary" className="px-3 py-1 text-xs">
-            <Sparkles className="h-3.5 w-3.5" />
+      <section className="relative overflow-hidden rounded-2xl border border-border bg-card p-8 shadow-sm sm:p-14">
+        <div className="mx-auto flex max-w-4xl flex-col items-center gap-7 text-center">
+          <Badge variant="primary" className="px-4 py-1.5 text-sm">
+            <Sparkles className="h-4 w-4" />
             سامانه هوشمند نوبت‌دهی و پیگیری مراجعین کلینیک‌ها
           </Badge>
 
-          <h1 className="text-3xl font-extrabold leading-tight tracking-tight text-foreground sm:text-4xl">
+          <h1 className="text-3xl font-extrabold leading-[1.35] tracking-tight text-foreground sm:text-5xl">
             مدیریت یکپارچه نوبت‌ها، یادآورهای هوشمند و افزایش بازگشت بیماران با{" "}
             <span className="text-primary">DrFlow</span>
           </h1>
 
-          <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground sm:text-base">
+          <p className="max-w-3xl text-base leading-8 text-muted-foreground sm:text-lg">
             مراجعین به‌سادگی در چند ثانیه نوبت خدمات کلینیک را رزرو می‌کنند و
             کسب‌وکارها با اشتراک فعال، پیگیری خودکار مراجعین و تحلیل دقیق
             بازگشت سرمایه درآمد خود را پایدار می‌سازند.
           </p>
 
           {/* Two Distinct Primary CTA Buttons */}
-          <div className="flex w-full flex-col items-center justify-center gap-3 pt-2 sm:w-auto sm:flex-row">
+          <div className="flex w-full flex-col items-center justify-center gap-4 pt-2 sm:w-auto sm:flex-row">
             <Button
               size="lg"
               variant="primary"
-              className="w-full px-7 py-3 text-base sm:w-auto"
+              className="w-full sm:w-auto"
               onClick={handleCustomerBookingClick}
             >
               <CalendarPlus className="h-5 w-5" />
               رزرو نوبت (مشتریان)
-              <ArrowLeft className="h-4 w-4" />
+              <ArrowLeft className="h-5 w-5" />
             </Button>
 
             <Button
               size="lg"
               variant="secondary"
-              className="w-full border border-primary/30 px-7 py-3 text-base sm:w-auto"
+              className="w-full border border-primary/30 sm:w-auto"
               onClick={handleBusinessPanelClick}
             >
               <Building2 className="h-5 w-5" />
@@ -95,12 +95,12 @@ export function HomePage() {
 
           {/* Authenticated Shortcut & Panel Switching */}
           {isAuthenticated && user && (
-            <div className="mt-2 flex w-full max-w-2xl flex-col items-center justify-between gap-3 rounded-xl border border-primary/25 bg-accent/60 p-4 sm:flex-row">
+            <div className="mt-2 flex w-full max-w-3xl flex-col items-center justify-between gap-4 rounded-xl border border-primary/25 bg-accent/60 p-5 sm:flex-row">
               <div className="text-right">
-                <p className="text-sm font-bold text-foreground">
+                <p className="text-base font-bold text-foreground">
                   خوش آمدید، {user.full_name || user.phone}
                 </p>
-                <p className="text-xs text-muted-foreground">
+                <p className="mt-0.5 text-sm text-muted-foreground">
                   {user.is_platform_admin
                     ? "ادمین کل پلتفرم"
                     : user.tenant_name
@@ -108,7 +108,7 @@ export function HomePage() {
                       : "حساب کاربری فعال"}
                 </p>
               </div>
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2.5">
                 <Button
                   size="sm"
                   variant="primary"
@@ -121,7 +121,7 @@ export function HomePage() {
                   variant="outline"
                   onClick={() => navigate("/book")}
                 >
-                  <CalendarPlus className="h-3.5 w-3.5" />
+                  <CalendarPlus className="h-4 w-4" />
                   رزرو نوبت
                 </Button>
                 <Button
@@ -129,7 +129,7 @@ export function HomePage() {
                   variant="outline"
                   onClick={() => navigate("/my-bookings")}
                 >
-                  <ClipboardList className="h-3.5 w-3.5" />
+                  <ClipboardList className="h-4 w-4" />
                   نوبت‌های من
                 </Button>
                 {user.is_platform_admin && (
@@ -138,7 +138,7 @@ export function HomePage() {
                     variant="outline"
                     onClick={() => navigate("/panel")}
                   >
-                    <Shield className="h-3.5 w-3.5" />
+                    <Shield className="h-4 w-4" />
                     پنل کلینیک
                   </Button>
                 )}
@@ -149,18 +149,18 @@ export function HomePage() {
       </section>
 
       {/* Feature Highlights */}
-      <section className="grid grid-cols-1 gap-4 md:grid-cols-3">
+      <section className="grid grid-cols-1 gap-6 md:grid-cols-3">
         <Card>
           <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-base">
-              <CalendarCheck className="h-5 w-5 text-primary" />
+            <CardTitle className="flex items-center gap-2.5 text-lg">
+              <CalendarCheck className="h-6 w-6 shrink-0 text-primary" />
               تجربه سریع مشتریان
             </CardTitle>
-            <CardDescription>
+            <CardDescription className="leading-relaxed">
               ورود سریع با کد پیامکی یا رمز عبور و رزرو آنلاین نوبت
             </CardDescription>
           </CardHeader>
-          <CardContent className="text-xs leading-relaxed text-muted-foreground">
+          <CardContent className="text-sm leading-7 text-muted-foreground">
             انتخاب کلینیک و خدمت، پرداخت امن پیش‌پرداخت در صورت نیاز مرکز و
             مشاهده وضعیت لحظه‌ای تمام رزروها در صفحه «رزروهای من».
           </CardContent>
@@ -168,15 +168,15 @@ export function HomePage() {
 
         <Card>
           <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-base">
-              <TrendingUp className="h-5 w-5 text-primary" />
+            <CardTitle className="flex items-center gap-2.5 text-lg">
+              <TrendingUp className="h-6 w-6 shrink-0 text-primary" />
               پیگیری هوشمند مراجعین
             </CardTitle>
-            <CardDescription>
+            <CardDescription className="leading-relaxed">
               یادآوری خودکار پس از انجام نوبت و پیام جبرانی در صورت عدم حضور
             </CardDescription>
           </CardHeader>
-          <CardContent className="text-xs leading-relaxed text-muted-foreground">
+          <CardContent className="text-sm leading-7 text-muted-foreground">
             پس از تکمیل هر نوبت، یادآور دوره‌ای به‌صورت خودکار زمان‌بندی می‌شود
             و در صورت عدم حضور مراجع، پیشنهاد بازگشت همراه با کد تخفیف ارسال
             می‌گردد.
@@ -185,15 +185,15 @@ export function HomePage() {
 
         <Card>
           <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-base">
-              <CreditCard className="h-5 w-5 text-primary" />
+            <CardTitle className="flex items-center gap-2.5 text-lg">
+              <CreditCard className="h-6 w-6 shrink-0 text-primary" />
               پنل اختصاصی و امنیت کامل اطلاعات هر کلینیک
             </CardTitle>
-            <CardDescription>
+            <CardDescription className="leading-relaxed">
               مدیریت مستقل خدمات، اشتراک و آمار عملکرد هر مجموعه
             </CardDescription>
           </CardHeader>
-          <CardContent className="text-xs leading-relaxed text-muted-foreground">
+          <CardContent className="text-sm leading-7 text-muted-foreground">
             هر کلینیک پنل اختصاصی مدیریت خدمات، پیش‌پرداخت، تمدید اشتراک و
             گزارش بازگشت مراجعین را با تفکیک کامل اطلاعات در اختیار دارد.
           </CardContent>

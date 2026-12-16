@@ -55,39 +55,40 @@ export function AppShell({ currentPath, children }: AppShellProps) {
   return (
     <div className="min-h-screen bg-background text-foreground" dir="rtl">
       <header className="sticky top-0 z-30 border-b border-border bg-card/95 backdrop-blur">
-        <div className="mx-auto flex max-w-7xl flex-col gap-3 px-4 py-3 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="mx-auto flex max-w-[1440px] flex-col gap-3 px-4 py-3.5 sm:px-6 xl:flex-row xl:items-center xl:justify-between">
+          <div className="flex items-center justify-between gap-3 shrink-0">
             <button
               type="button"
               onClick={() => navigate("/")}
               className="flex items-center gap-3 text-right transition-opacity hover:opacity-90"
             >
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-sm">
-                <ShieldCheck className="h-5 w-5" />
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-sm">
+                <ShieldCheck className="h-6 w-6" />
               </div>
               <div>
                 <div className="flex items-center gap-2">
-                  <span className="text-lg font-extrabold tracking-tight text-foreground">
+                  <span className="text-xl font-extrabold tracking-tight text-foreground">
                     DrFlow
                   </span>
                   {isDemoMode && (
                     <Badge variant="warning">حالت دمو (آفلاین)</Badge>
                   )}
                 </div>
-                <p className="text-xs text-muted-foreground">
+                <p className="whitespace-nowrap text-xs text-muted-foreground">
                   سامانه هوشمند نوبت‌دهی و پیگیری مراجعین
                 </p>
               </div>
             </button>
           </div>
 
-          <nav className="flex flex-wrap items-center gap-1.5">
+          <nav className="flex flex-wrap items-center gap-1.5 xl:flex-nowrap">
             <Button
               size="sm"
               variant={currentPath === "/" ? "secondary" : "ghost"}
               onClick={() => navigate("/")}
+              className="whitespace-nowrap"
             >
-              <Home className="h-3.5 w-3.5" />
+              <Home className="h-4 w-4" />
               خانه
             </Button>
 
@@ -96,8 +97,9 @@ export function AppShell({ currentPath, children }: AppShellProps) {
                 size="sm"
                 variant={currentPath.startsWith("/admin") ? "primary" : "ghost"}
                 onClick={() => navigate("/admin")}
+                className="whitespace-nowrap"
               >
-                <Shield className="h-3.5 w-3.5" />
+                <Shield className="h-4 w-4" />
                 پنل ادمین کل
               </Button>
             )}
@@ -107,8 +109,9 @@ export function AppShell({ currentPath, children }: AppShellProps) {
                 size="sm"
                 variant={currentPath.startsWith("/panel") ? "primary" : "ghost"}
                 onClick={() => navigate("/panel")}
+                className="whitespace-nowrap"
               >
-                <Building2 className="h-3.5 w-3.5" />
+                <Building2 className="h-4 w-4" />
                 {hasClinic || isPlatformAdmin ? "پنل کلینیک" : "ثبت کلینیک"}
               </Button>
             )}
@@ -117,8 +120,9 @@ export function AppShell({ currentPath, children }: AppShellProps) {
               size="sm"
               variant={currentPath.startsWith("/book") ? "primary" : "ghost"}
               onClick={() => navigate("/book")}
+              className="whitespace-nowrap"
             >
-              <CalendarPlus className="h-3.5 w-3.5" />
+              <CalendarPlus className="h-4 w-4" />
               رزرو نوبت
             </Button>
 
@@ -129,8 +133,9 @@ export function AppShell({ currentPath, children }: AppShellProps) {
                   currentPath.startsWith("/my-bookings") ? "primary" : "ghost"
                 }
                 onClick={() => navigate("/my-bookings")}
+                className="whitespace-nowrap"
               >
-                <ClipboardList className="h-3.5 w-3.5" />
+                <ClipboardList className="h-4 w-4" />
                 رزروهای من
               </Button>
             )}
@@ -139,8 +144,9 @@ export function AppShell({ currentPath, children }: AppShellProps) {
               size="sm"
               variant={currentPath.startsWith("/followup") ? "secondary" : "ghost"}
               onClick={() => navigate("/followup")}
+              className="whitespace-nowrap"
             >
-              <TicketCheck className="h-3.5 w-3.5" />
+              <TicketCheck className="h-4 w-4" />
               تایید یادآور
             </Button>
 
@@ -150,16 +156,17 @@ export function AppShell({ currentPath, children }: AppShellProps) {
                 currentPath.startsWith("/unsubscribe") ? "secondary" : "ghost"
               }
               onClick={() => navigate("/unsubscribe")}
+              className="whitespace-nowrap"
             >
-              <UserX className="h-3.5 w-3.5" />
+              <UserX className="h-4 w-4" />
               لغو اشتراک
             </Button>
           </nav>
 
-          <div className="flex flex-wrap items-center justify-end gap-2 shrink-0">
+          <div className="flex flex-wrap items-center justify-end gap-2.5 shrink-0">
             {hasClinic && !isPlatformAdmin && activeTenant && (
-              <div className="flex items-center gap-1.5 rounded-lg border border-border bg-muted/60 px-2.5 py-1.5 text-xs">
-                <span className="font-semibold text-foreground">
+              <div className="flex items-center gap-2 rounded-xl border border-border bg-muted/60 px-3 py-1.5 text-sm">
+                <span className="whitespace-nowrap font-semibold text-foreground">
                   {activeTenant.name}
                 </span>
                 {activeSubscription && (
@@ -176,18 +183,18 @@ export function AppShell({ currentPath, children }: AppShellProps) {
                 size="sm"
                 onClick={() => void retryLiveConnection()}
               >
-                <RefreshCw className="h-3.5 w-3.5" />
+                <RefreshCw className="h-4 w-4" />
                 تلاش مجدد
               </Button>
             )}
 
-            <div className="flex items-center gap-2 rounded-xl border border-border bg-muted/40 px-2 py-1">
+            <div className="flex items-center gap-2 rounded-xl border border-border bg-muted/40 px-2.5 py-1">
               {isAuthenticated && user && (
-                <div className="hidden items-center gap-1.5 border-l border-border pl-2 text-right sm:flex">
-                  <span className="text-xs font-bold text-foreground whitespace-nowrap">
+                <div className="hidden items-center gap-1.5 border-l border-border pl-2.5 text-right sm:flex">
+                  <span className="whitespace-nowrap text-sm font-bold text-foreground">
                     {user.full_name || user.phone}
                   </span>
-                  <span className="text-[11px] text-muted-foreground whitespace-nowrap">
+                  <span className="whitespace-nowrap text-xs text-muted-foreground">
                     / {userSubtitle}
                   </span>
                 </div>
@@ -198,7 +205,7 @@ export function AppShell({ currentPath, children }: AppShellProps) {
                 size="sm"
                 onClick={toggleTheme}
                 aria-label="تغییر تم روشن یا تاریک"
-                className="h-8 px-2.5"
+                className="px-2.5"
               >
                 {theme === "dark" ? (
                   <>
@@ -218,9 +225,8 @@ export function AppShell({ currentPath, children }: AppShellProps) {
                   variant="outline"
                   size="sm"
                   onClick={handleLogout}
-                  className="h-8"
                 >
-                  <LogOut className="h-3.5 w-3.5" />
+                  <LogOut className="h-4 w-4" />
                   خروج
                 </Button>
               ) : (
@@ -228,9 +234,8 @@ export function AppShell({ currentPath, children }: AppShellProps) {
                   variant="primary"
                   size="sm"
                   onClick={() => navigate("/login")}
-                  className="h-8"
                 >
-                  <LogIn className="h-3.5 w-3.5" />
+                  <LogIn className="h-4 w-4" />
                   ورود / ثبت‌نام
                 </Button>
               )}
@@ -240,12 +245,12 @@ export function AppShell({ currentPath, children }: AppShellProps) {
       </header>
 
       {connectionNotice && (
-        <div className="border-b border-warning/30 bg-warning/10 px-4 py-2 text-center text-xs font-medium text-warning">
+        <div className="border-b border-warning/30 bg-warning/10 px-4 py-2 text-center text-sm font-medium text-warning">
           {connectionNotice}
         </div>
       )}
 
-      <main className="mx-auto max-w-7xl px-4 py-6">{children}</main>
+      <main className="mx-auto max-w-[1440px] px-4 py-8 sm:px-6">{children}</main>
     </div>
   );
 }
