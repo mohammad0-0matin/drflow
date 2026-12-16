@@ -21,7 +21,6 @@ import {
 } from "../../lib/format";
 import { navigate } from "../../lib/router";
 import type { ServicesHealthResponse } from "../../lib/types";
-import { SetPasswordCard } from "../../components/auth/SetPasswordCard";
 import { Badge, statusBadgeVariant } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
 import {
@@ -479,8 +478,6 @@ export function PlatformAdminPage({ currentPath }: { currentPath: string }) {
               </div>
             </CardContent>
           </Card>
-
-          <SetPasswordCard />
         </>
       )}
 

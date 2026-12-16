@@ -26,7 +26,6 @@ import {
 import { navigate } from "../../lib/router";
 import type { Appointment, ROIMetrics, ServiceItem, SubscriptionPlan } from "../../lib/types";
 import { WeeklyAppointmentsView } from "../../components/appointments/WeeklyAppointmentsView";
-import { SetPasswordCard } from "../../components/auth/SetPasswordCard";
 import { FakePaymentModal } from "../../components/payments/FakePaymentModal";
 import { Badge, statusBadgeVariant } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
@@ -707,8 +706,6 @@ export function TenantPanelPage({ currentPath }: { currentPath: string }) {
               </div>
             </CardContent>
           </Card>
-
-          <SetPasswordCard />
         </>
       )}
 
