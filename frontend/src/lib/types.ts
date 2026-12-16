@@ -213,13 +213,11 @@ export interface ServicesHealthResponse {
   >;
 }
 
-export type UserRole = "platform_admin" | "tenant_owner" | "customer";
-
 export interface AuthUser {
   id: string;
   phone: string;
   full_name: string;
-  role: UserRole;
+  is_platform_admin: boolean;
   tenant_id: string | null;
   tenant_name: string;
   has_password: boolean;
@@ -229,7 +227,15 @@ export interface AuthUser {
 
 export interface AuthMeResponse {
   user: AuthUser;
+  is_platform_admin?: boolean;
+  tenant_id?: string | null;
   subscription: Subscription | null;
+}
+
+export interface TenantCreateResponse extends Tenant {
+  access_token?: string;
+  token_type?: string;
+  user?: AuthUser;
 }
 
 export interface PaymentTransaction {

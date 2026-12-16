@@ -69,7 +69,13 @@ interface TenantContextValue {
 const TenantContext = createContext<TenantContextValue | null>(null);
 
 export function TenantProvider({ children }: { children: ReactNode }) {
-  const { user, loading: authLoading, isDemoAuth } = useAuth();
+  const {
+    user,
+    loading: authLoading,
+    isDemoAuth,
+    applySessionUpdate,
+    loginDemoUser,
+  } = useAuth();
   const [tenants, setTenants] = useState<Tenant[]>(DEMO_TENANTS);
   const [activeTenantId, setActiveTenantIdState] =
     useState<string>(DEMO_TENANT_A_ID);
@@ -100,7 +106,7 @@ export function TenantProvider({ children }: { children: ReactNode }) {
         if (err instanceof GatewayConnectionError) {
           setIsDemoMode(true);
           setConnectionNotice(
-            "اتصال به API Gateway برقرار نشد؛ رابط کاربری در حالت دموی تعاملی اجرا می‌شود."
+            "اتصال به سرور برقرار نشد؛ رابط کاربری در حالت دموی تعاملی اجرا می‌شود."
           );
         }
       }
@@ -115,16 +121,16 @@ export function TenantProvider({ children }: { children: ReactNode }) {
       if (isDemoAuth) {
         setIsDemoMode(true);
         setConnectionNotice(
-          "اتصال به API Gateway برقرار نشد؛ رابط کاربری در حالت دموی تعاملی اجرا می‌شود."
+          "اتصال به سرور برقرار نشد؛ رابط کاربری در حالت دموی تعاملی اجرا می‌شود."
         );
-        if (user?.role === "tenant_owner" && user.tenant_id) {
-          setActiveTenantIdState(user.tenant_id);
+        if (user && !user.is_platform_admin) {
+          setActiveTenantIdState(user.tenant_id || "");
         }
         setLoading(false);
         return;
       }
 
-      if (user?.role === "platform_admin") {
+      if (user?.is_platform_admin) {
         const [liveTenants, livePlans] = await Promise.all([
           gatewayApi.listTenants(),
           gatewayApi.listPlans(),
@@ -141,26 +147,26 @@ export function TenantProvider({ children }: { children: ReactNode }) {
           setActiveTenantIdState(resolvedTenantId);
           await loadSubscriptionsForTenant(resolvedTenantId, false);
         } else {
+          setActiveTenantIdState("");
           setSubscriptions([]);
         }
-      } else if (user?.role === "tenant_owner") {
-        const ownerTenantId = user.tenant_id || "";
+      } else if (user) {
         const livePlans = await gatewayApi.listPlans().catch(() => DEMO_PLANS);
         setPlans(livePlans.length > 0 ? livePlans : DEMO_PLANS);
         setIsDemoMode(false);
         setConnectionNotice(null);
-        if (ownerTenantId) {
-          setActiveTenantIdState(ownerTenantId);
+
+        if (user.tenant_id) {
+          setActiveTenantIdState(user.tenant_id);
           try {
-            const myTenant = await gatewayApi.getMyTenantSettings(ownerTenantId);
+            const myTenant = await gatewayApi.getMyTenant();
             setTenants([myTenant]);
           } catch {
-            // fallback minimal tenant representation from /me
             setTenants([
               {
-                id: ownerTenantId,
-                name: user.tenant_name || "سازمان من",
-                slug: "my-tenant",
+                id: user.tenant_id,
+                name: user.tenant_name || "کلینیک من",
+                slug: "my-clinic",
                 business_category: "clinic",
                 requires_prepayment: false,
                 prepayment_amount: "0",
@@ -172,10 +178,13 @@ export function TenantProvider({ children }: { children: ReactNode }) {
               },
             ]);
           }
-          await loadSubscriptionsForTenant(ownerTenantId, false);
+          await loadSubscriptionsForTenant(user.tenant_id, false);
+        } else {
+          setActiveTenantIdState("");
+          setSubscriptions([]);
         }
       } else {
-        // Public or Customer: fetch public tenant directory only (never privileged admin routes)
+        // Anonymous / guest: load public tenants directory only
         const pub = await gatewayApi.listPublicTenants();
         setIsDemoMode(false);
         setConnectionNotice(null);
@@ -202,19 +211,21 @@ export function TenantProvider({ children }: { children: ReactNode }) {
       if (err instanceof GatewayConnectionError) {
         setIsDemoMode(true);
         setConnectionNotice(
-          "اتصال به API Gateway برقرار نشد؛ رابط کاربری در حالت دموی تعاملی اجرا می‌شود."
+          "اتصال به سرور برقرار نشد؛ رابط کاربری در حالت دموی تعاملی اجرا می‌شود."
         );
         setTenants(DEMO_TENANTS);
         setPlans(DEMO_PLANS);
         setSubscriptions(DEMO_SUBSCRIPTIONS);
         setActiveTenantIdState(
-          user?.role === "tenant_owner" && user.tenant_id
-            ? user.tenant_id
+          user
+            ? user.is_platform_admin
+              ? DEMO_TENANT_A_ID
+              : user.tenant_id || ""
             : DEMO_TENANT_A_ID
         );
       } else {
         setConnectionNotice(
-          err instanceof Error ? err.message : "خطا در دریافت اطلاعات سازمان‌ها"
+          err instanceof Error ? err.message : "خطا در دریافت اطلاعات کلینیک‌ها"
         );
       }
     } finally {
@@ -225,35 +236,32 @@ export function TenantProvider({ children }: { children: ReactNode }) {
     authLoading,
     isDemoAuth,
     loadSubscriptionsForTenant,
-    user?.created_at,
-    user?.role,
-    user?.tenant_id,
-    user?.tenant_name,
+    user,
   ]);
 
   useEffect(() => {
     void bootstrap();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [authLoading, user?.id, user?.role, user?.tenant_id, isDemoAuth]);
+  }, [authLoading, user?.id, user?.is_platform_admin, user?.tenant_id, isDemoAuth]);
 
   const setActiveTenantId = useCallback(
     (id: string) => {
-      if (user?.role === "tenant_owner" && user.tenant_id && id !== user.tenant_id) {
+      if (user && !user.is_platform_admin && user.tenant_id && id !== user.tenant_id) {
         return;
       }
       setActiveTenantIdState(id);
-      if (!isDemoMode && id && (user?.role === "platform_admin" || user?.role === "tenant_owner")) {
+      if (!isDemoMode && id && user && (user.is_platform_admin || user.tenant_id === id)) {
         void loadSubscriptionsForTenant(id, false);
       }
     },
-    [isDemoMode, loadSubscriptionsForTenant, user?.role, user?.tenant_id]
+    [isDemoMode, loadSubscriptionsForTenant, user]
   );
 
   const refreshTenantData = useCallback(async () => {
-    if (!isDemoMode && activeTenantId && (user?.role === "platform_admin" || user?.role === "tenant_owner")) {
+    if (!isDemoMode && activeTenantId && user && (user.is_platform_admin || user.tenant_id === activeTenantId)) {
       await loadSubscriptionsForTenant(activeTenantId, false);
     }
-  }, [activeTenantId, isDemoMode, loadSubscriptionsForTenant, user?.role]);
+  }, [activeTenantId, isDemoMode, loadSubscriptionsForTenant, user]);
 
   const createTenant = useCallback(
     async (body: {
@@ -279,14 +287,24 @@ export function TenantProvider({ children }: { children: ReactNode }) {
         };
         setTenants((prev) => [created, ...prev]);
         setActiveTenantIdState(created.id);
+        if (user && !user.is_platform_admin) {
+          loginDemoUser({
+            isPlatformAdmin: false,
+            phone: user.phone,
+            tenantId: created.id,
+          });
+        }
         return created;
       }
       const created = await gatewayApi.createTenant(body);
       setTenants((prev) => [created, ...prev]);
       setActiveTenantIdState(created.id);
+      if (created.access_token) {
+        await applySessionUpdate(created.access_token, created.user);
+      }
       return created;
     },
-    [isDemoMode]
+    [applySessionUpdate, isDemoMode, loginDemoUser, user]
   );
 
   const updateTenantSettings = useCallback(
@@ -309,15 +327,17 @@ export function TenantProvider({ children }: { children: ReactNode }) {
           })
         );
         if (!updatedTenant) {
-          throw new Error("سازمان یافت نشد.");
+          throw new Error("کلینیک یافت نشد.");
         }
         return updatedTenant;
       }
-      const updated = await gatewayApi.updateMyTenantSettings(tenantId, body);
+      const updated = user?.is_platform_admin
+        ? await gatewayApi.updateMyTenantSettings(tenantId, body)
+        : await gatewayApi.updateMyTenant(body);
       setTenants((prev) => prev.map((t) => (t.id === tenantId ? updated : t)));
       return updated;
     },
-    [isDemoMode]
+    [isDemoMode, user?.is_platform_admin]
   );
 
   const createPlan = useCallback(

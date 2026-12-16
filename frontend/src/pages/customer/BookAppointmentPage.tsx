@@ -5,7 +5,10 @@ import {
   CheckCircle2,
   Clock,
   CreditCard,
+  LogIn,
+  Smartphone,
   Sparkles,
+  X,
 } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import { useTenant } from "../../context/TenantContext";
@@ -31,7 +34,7 @@ import {
 import { Input } from "../../components/ui/Input";
 
 export function BookAppointmentPage() {
-  const { user } = useAuth();
+  const { user, isAuthenticated, requestOtp, verifyOtp } = useAuth();
   const { isDemoMode } = useTenant();
 
   const [clinics, setClinics] = useState<PublicTenant[]>([]);
@@ -52,6 +55,14 @@ export function BookAppointmentPage() {
   const [loadingServices, setLoadingServices] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [paymentModalOpen, setPaymentModalOpen] = useState(false);
+
+  // Guest OTP verification modal state
+  const [otpModalOpen, setOtpModalOpen] = useState(false);
+  const [otpSent, setOtpSent] = useState(false);
+  const [debugOtp, setDebugOtp] = useState<string | null>(null);
+  const [otpCode, setOtpCode] = useState("");
+  const [otpLoading, setOtpLoading] = useState(false);
+  const [otpError, setOtpError] = useState<string | null>(null);
 
   const [bookedAppt, setBookedAppt] = useState<Appointment | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -193,6 +204,64 @@ export function BookAppointmentPage() {
     }
   }
 
+  function proceedBookingAfterAuth() {
+    if (!selectedClinic) return;
+    if (selectedClinic.requires_prepayment) {
+      setPaymentModalOpen(true);
+      return;
+    }
+    void finalizeBooking(false, "");
+  }
+
+  async function openGuestOtpStep() {
+    setOtpModalOpen(true);
+    setOtpError(null);
+    setOtpCode("");
+    setOtpLoading(true);
+    try {
+      const res = await requestOtp(patientPhone.trim());
+      setOtpSent(true);
+      setDebugOtp(res.debug_otp);
+    } catch (err) {
+      setOtpError(err instanceof Error ? err.message : "خطا در ارسال کد تایید");
+    } finally {
+      setOtpLoading(false);
+    }
+  }
+
+  async function handleGuestResendOtp() {
+    setOtpError(null);
+    setOtpLoading(true);
+    try {
+      const res = await requestOtp(patientPhone.trim());
+      setOtpSent(true);
+      setDebugOtp(res.debug_otp);
+    } catch (err) {
+      setOtpError(err instanceof Error ? err.message : "خطا در ارسال کد تایید");
+    } finally {
+      setOtpLoading(false);
+    }
+  }
+
+  async function handleGuestOtpVerify(e: FormEvent) {
+    e.preventDefault();
+    setOtpError(null);
+    setOtpLoading(true);
+    try {
+      await verifyOtp({
+        phone: patientPhone.trim(),
+        code: otpCode.trim(),
+        full_name: patientName.trim(),
+      });
+      setOtpModalOpen(false);
+      proceedBookingAfterAuth();
+    } catch (err) {
+      setOtpError(err instanceof Error ? err.message : "کد تایید نادرست است");
+    } finally {
+      setOtpLoading(false);
+    }
+  }
+
   function handleBookingSubmit(e: FormEvent) {
     e.preventDefault();
     setErrorMsg(null);
@@ -204,11 +273,11 @@ export function BookAppointmentPage() {
       setErrorMsg("نام کامل و شماره تماس مراجع الزامی است.");
       return;
     }
-    if (selectedClinic.requires_prepayment) {
-      setPaymentModalOpen(true);
+    if (!isAuthenticated) {
+      void openGuestOtpStep();
       return;
     }
-    void finalizeBooking(false, "");
+    proceedBookingAfterAuth();
   }
 
   return (
@@ -218,7 +287,7 @@ export function BookAppointmentPage() {
           رزرو آنلاین نوبت خدمات کلینیکی
         </h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          سازمان و خدمت مورد نظر را انتخاب کنید. در صورت نیاز به پیش‌پرداخت، درگاه
+          کلینیک و خدمت مورد نظر را انتخاب کنید. در صورت نیاز به پیش‌پرداخت، درگاه
           پرداخت پیش از ثبت نهایی باز می‌شود.
         </p>
       </div>
@@ -279,7 +348,7 @@ export function BookAppointmentPage() {
                   <div className="h-24 animate-pulse rounded-xl bg-muted" />
                 ) : clinics.length === 0 ? (
                   <p className="text-xs text-muted-foreground">
-                    در حال حاضر سازمانی برای رزرو ثبت نشده است.
+                    در حال حاضر کلینیکی برای رزرو ثبت نشده است.
                   </p>
                 ) : (
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -335,7 +404,7 @@ export function BookAppointmentPage() {
                   <div className="h-24 animate-pulse rounded-xl bg-muted" />
                 ) : services.length === 0 ? (
                   <p className="text-xs text-muted-foreground">
-                    برای این سازمان هنوز خدمتی تعریف نشده است.
+                    برای این کلینیک هنوز خدمتی تعریف نشده است.
                   </p>
                 ) : (
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -459,11 +528,116 @@ export function BookAppointmentPage() {
                     ? "پرداخت پیش‌پرداخت و ثبت نوبت"
                     : submitting
                       ? "در حال ثبت..."
-                      : "ثبت نهایی نوبت"}
+                      : "ثبت نهایی رزرو"}
                 </Button>
               </form>
             </CardContent>
           </Card>
+        </div>
+      )}
+
+      {/* Guest Inline OTP Verification Modal */}
+      {otpModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 p-4 backdrop-blur-sm"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="guest-otp-title"
+          dir="rtl"
+        >
+          <div className="w-full max-w-md rounded-xl border border-border bg-card p-6 text-card-foreground shadow-xl">
+            <div className="mb-4 flex items-start justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/15 text-primary">
+                  <Smartphone className="h-5 w-5" />
+                </div>
+                <div>
+                  <h2 id="guest-otp-title" className="text-base font-bold text-foreground">
+                    تایید شماره موبایل و تکمیل رزرو
+                  </h2>
+                  <p className="text-xs text-muted-foreground">
+                    کد تایید به شماره {patientPhone} ارسال شد
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setOtpModalOpen(false)}
+                aria-label="بستن پنجره تایید"
+                className="rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {debugOtp && (
+              <div
+                role="status"
+                className="mb-4 flex flex-col gap-2 rounded-xl border border-primary/40 bg-primary/10 p-3 text-sm"
+              >
+                <div className="flex items-center justify-between">
+                  <span className="flex items-center gap-1.5 text-xs font-bold text-primary">
+                    <Sparkles className="h-4 w-4" />
+                    کد تایید آزمایشی (Debug OTP):
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setOtpCode(debugOtp)}
+                    className="rounded-md bg-primary px-2 py-1 text-xs font-semibold text-primary-foreground"
+                  >
+                    درج خودکار کد
+                  </button>
+                </div>
+                <div
+                  dir="ltr"
+                  className="rounded-lg border border-primary/30 bg-card py-1.5 text-center font-mono text-xl font-extrabold tracking-[0.3em] text-foreground"
+                >
+                  {debugOtp}
+                </div>
+              </div>
+            )}
+
+            <form onSubmit={handleGuestOtpVerify} className="flex flex-col gap-3">
+              <div className="flex flex-col gap-1.5">
+                <label className="text-xs font-semibold text-foreground">
+                  کد تایید ۶ رقمی
+                </label>
+                <Input
+                  dir="ltr"
+                  maxLength={6}
+                  placeholder="123456"
+                  value={otpCode}
+                  onChange={(e) => setOtpCode(e.target.value)}
+                  required
+                />
+              </div>
+
+              {otpError && (
+                <div className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+                  {otpError}
+                </div>
+              )}
+
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <Button
+                  type="submit"
+                  className="flex-1"
+                  disabled={otpLoading || !otpSent}
+                >
+                  <LogIn className="h-4 w-4" />
+                  {otpLoading ? "در حال تایید..." : "تایید و ثبت نوبت"}
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={otpLoading}
+                  onClick={() => void handleGuestResendOtp()}
+                >
+                  ارسال مجدد کد
+                </Button>
+              </div>
+            </form>
+          </div>
         </div>
       )}
 

@@ -10,7 +10,6 @@ import {
   TrendingUp,
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
-import { translateLabel } from "../lib/format";
 import { navigate } from "../lib/router";
 import { Badge } from "../components/ui/Badge";
 import { Button } from "../components/ui/Button";
@@ -26,29 +25,23 @@ export function HomePage() {
   const { user, isAuthenticated } = useAuth();
 
   function handleCustomerBookingClick() {
-    if (isAuthenticated) {
-      navigate("/book");
-    } else {
-      navigate("/login?next=/book");
-    }
+    navigate("/book");
   }
 
   function handleBusinessPanelClick() {
-    if (user?.role === "tenant_owner" || user?.role === "platform_admin") {
+    if (isAuthenticated) {
       navigate("/panel");
-    } else if (isAuthenticated) {
-      navigate("/register?role=tenant_owner&next=/panel");
     } else {
-      navigate("/login?role=tenant_owner&next=/panel");
+      navigate("/login?next=/panel");
     }
   }
 
   function getRoleHomePath(): { path: string; label: string } {
-    if (user?.role === "platform_admin") {
+    if (user?.is_platform_admin) {
       return { path: "/admin", label: "ورود به پنل ادمین کل" };
     }
-    if (user?.role === "tenant_owner") {
-      return { path: "/panel", label: "ورود به پنل کسب‌وکار من" };
+    if (user?.tenant_id) {
+      return { path: "/panel", label: "ورود به پنل کلینیک من" };
     }
     return { path: "/my-bookings", label: "مشاهده رزروهای من" };
   }
@@ -96,11 +89,11 @@ export function HomePage() {
               onClick={handleBusinessPanelClick}
             >
               <Building2 className="h-5 w-5" />
-              پنل کسب‌وکارها (دریافت اشتراک و مدیریت)
+              پنل کلینیک‌ها / ثبت کلینیک
             </Button>
           </div>
 
-          {/* Authenticated Shortcut & Role Switching */}
+          {/* Authenticated Shortcut & Panel Switching */}
           {isAuthenticated && user && (
             <div className="mt-2 flex w-full max-w-2xl flex-col items-center justify-between gap-3 rounded-xl border border-primary/25 bg-accent/60 p-4 sm:flex-row">
               <div className="text-right">
@@ -108,8 +101,11 @@ export function HomePage() {
                   خوش آمدید، {user.full_name || user.phone}
                 </p>
                 <p className="text-xs text-muted-foreground">
-                  نقش فعال: {translateLabel(user.role)}
-                  {user.tenant_name ? ` • ${user.tenant_name}` : ""}
+                  {user.is_platform_admin
+                    ? "ادمین کل پلتفرم"
+                    : user.tenant_name
+                      ? `کلینیک متصل: ${user.tenant_name}`
+                      : "حساب کاربری فعال"}
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -120,35 +116,30 @@ export function HomePage() {
                 >
                   {roleAction.label}
                 </Button>
-                {(user.role === "tenant_owner" ||
-                  user.role === "platform_admin") && (
-                  <>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => navigate("/book")}
-                    >
-                      <CalendarPlus className="h-3.5 w-3.5" />
-                      رزرو به‌عنوان مشتری
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => navigate("/my-bookings")}
-                    >
-                      <ClipboardList className="h-3.5 w-3.5" />
-                      نوبت‌های من
-                    </Button>
-                  </>
-                )}
-                {user.role === "platform_admin" && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => navigate("/book")}
+                >
+                  <CalendarPlus className="h-3.5 w-3.5" />
+                  رزرو نوبت
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => navigate("/my-bookings")}
+                >
+                  <ClipboardList className="h-3.5 w-3.5" />
+                  نوبت‌های من
+                </Button>
+                {user.is_platform_admin && (
                   <Button
                     size="sm"
                     variant="outline"
                     onClick={() => navigate("/panel")}
                   >
                     <Shield className="h-3.5 w-3.5" />
-                    پنل کسب‌وکار
+                    پنل کلینیک
                   </Button>
                 )}
               </div>

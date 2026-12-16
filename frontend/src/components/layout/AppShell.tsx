@@ -38,13 +38,19 @@ export function AppShell({ currentPath, children }: AppShellProps) {
     retryLiveConnection,
   } = useTenant();
 
-  const isPlatformAdmin = user?.role === "platform_admin";
-  const isTenantOwner = user?.role === "tenant_owner";
+  const isPlatformAdmin = Boolean(user?.is_platform_admin);
+  const hasClinic = Boolean(user?.tenant_id);
 
   function handleLogout() {
     logout();
     navigate("/");
   }
+
+  const userSubtitle = isPlatformAdmin
+    ? "ادمین کل پلتفرم"
+    : hasClinic
+      ? activeTenant?.name || user?.tenant_name || "مدیر کلینیک"
+      : "حساب کاربری";
 
   return (
     <div className="min-h-screen bg-background text-foreground" dir="rtl">
@@ -96,14 +102,14 @@ export function AppShell({ currentPath, children }: AppShellProps) {
               </Button>
             )}
 
-            {(isTenantOwner || isPlatformAdmin) && (
+            {isAuthenticated && (
               <Button
                 size="sm"
                 variant={currentPath.startsWith("/panel") ? "primary" : "ghost"}
                 onClick={() => navigate("/panel")}
               >
                 <Building2 className="h-3.5 w-3.5" />
-                پنل کسب‌وکار
+                {hasClinic || isPlatformAdmin ? "پنل کلینیک" : "ثبت کلینیک"}
               </Button>
             )}
 
@@ -151,7 +157,7 @@ export function AppShell({ currentPath, children }: AppShellProps) {
           </nav>
 
           <div className="flex flex-wrap items-center justify-end gap-2 shrink-0">
-            {isTenantOwner && activeTenant && (
+            {hasClinic && !isPlatformAdmin && activeTenant && (
               <div className="flex items-center gap-1.5 rounded-lg border border-border bg-muted/60 px-2.5 py-1.5 text-xs">
                 <span className="font-semibold text-foreground">
                   {activeTenant.name}
@@ -182,7 +188,7 @@ export function AppShell({ currentPath, children }: AppShellProps) {
                     {user.full_name || user.phone}
                   </span>
                   <span className="text-[11px] text-muted-foreground whitespace-nowrap">
-                    / {translateLabel(user.role)}
+                    / {userSubtitle}
                   </span>
                 </div>
               )}

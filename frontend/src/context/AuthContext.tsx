@@ -15,7 +15,7 @@ import {
   setStoredAccessToken,
 } from "../lib/api";
 import { DEMO_SUBSCRIPTIONS, DEMO_TENANTS, DEMO_TENANT_A_ID } from "../lib/demoData";
-import type { AuthUser, Subscription, UserRole } from "../lib/types";
+import type { AuthUser, Subscription } from "../lib/types";
 
 const DEMO_USER_STORAGE_KEY = "drflow_demo_user";
 
@@ -36,12 +36,15 @@ interface AuthContextValue {
     phone: string;
     code: string;
     full_name?: string;
-    role?: "customer" | "tenant_owner";
-    tenant_id?: string | null;
   }) => Promise<AuthUser>;
   loginWithPassword: (phone: string, password: string) => Promise<AuthUser>;
   setPassword: (password: string) => Promise<string>;
-  loginDemoUser: (role: UserRole, phone?: string, tenantId?: string | null) => void;
+  applySessionUpdate: (accessToken: string, updatedUser?: AuthUser) => Promise<void>;
+  loginDemoUser: (options: {
+    isPlatformAdmin?: boolean;
+    phone?: string;
+    tenantId?: string | null;
+  }) => void;
   logout: () => void;
   refreshMe: () => Promise<void>;
 }
@@ -49,27 +52,26 @@ interface AuthContextValue {
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 function makeDemoUser(
-  role: UserRole,
+  isPlatformAdmin: boolean,
   phone: string,
   fullName?: string,
   tenantId?: string | null
 ): AuthUser {
-  const resolvedTenant =
-    role === "tenant_owner" ? tenantId || DEMO_TENANT_A_ID : null;
+  const resolvedTenant = isPlatformAdmin ? null : tenantId ?? null;
   const tenantObj = resolvedTenant
     ? DEMO_TENANTS.find((t) => t.id === resolvedTenant)
     : null;
   return {
-    id: `demo-${role}`,
+    id: isPlatformAdmin ? "demo-admin" : `demo-${phone}`,
     phone,
     full_name:
       fullName ||
-      (role === "platform_admin"
-        ? "ادمین کل سامانه (دمو)"
-        : role === "tenant_owner"
-          ? "دکتر نرگس فرهادی (دمو)"
-          : "مراجع تست (دمو)"),
-    role,
+      (isPlatformAdmin
+        ? "مدیر کل DrFlow (دمو)"
+        : resolvedTenant
+          ? "مدیر کلینیک (دمو)"
+          : "کاربر گرامی (دمو)"),
+    is_platform_admin: isPlatformAdmin,
     tenant_id: resolvedTenant,
     tenant_name: tenantObj?.name || "",
     has_password: false,
@@ -147,6 +149,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     void refreshMe();
   }, [refreshMe]);
 
+  const applySessionUpdate = useCallback(
+    async (accessToken: string, updatedUser?: AuthUser) => {
+      setStoredAccessToken(accessToken);
+      setToken(accessToken);
+      localStorage.removeItem(DEMO_USER_STORAGE_KEY);
+      setIsDemoAuth(false);
+      if (updatedUser) {
+        setUser(updatedUser);
+      } else {
+        await refreshMe();
+      }
+    },
+    [refreshMe]
+  );
+
   const requestOtp = useCallback(async (phone: string) => {
     const cleanPhone = phone.trim();
     try {
@@ -171,8 +188,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       phone: string;
       code: string;
       full_name?: string;
-      role?: "customer" | "tenant_owner";
-      tenant_id?: string | null;
     }): Promise<AuthUser> => {
       try {
         const res = await gatewayApi.verifyOtp(payload);
@@ -196,20 +211,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             throw new Error("کد تایید واردشده در حالت دمو نادرست است.");
           }
           const demoUser = makeDemoUser(
-            payload.role || "customer",
+            false,
             payload.phone.trim(),
             payload.full_name,
-            payload.tenant_id
+            null
           );
           localStorage.setItem(DEMO_USER_STORAGE_KEY, JSON.stringify(demoUser));
           setUser(demoUser);
           setIsDemoAuth(true);
-          if (demoUser.tenant_id) {
-            setSubscription(
-              DEMO_SUBSCRIPTIONS.find((s) => s.tenant_id === demoUser.tenant_id) ||
-                null
-            );
-          }
+          setSubscription(null);
           return demoUser;
         }
         throw err;
@@ -237,13 +247,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
       } catch (err) {
         if (err instanceof GatewayConnectionError) {
-          const role: UserRole =
-            phone.trim() === "09120000000"
-              ? "platform_admin"
-              : phone.trim() === "09121002030"
-                ? "tenant_owner"
-                : "customer";
-          const demoUser = makeDemoUser(role, phone.trim());
+          const clean = phone.trim();
+          const isAdmin = clean === "09120000000";
+          const tenantId = clean === "09121002030" ? DEMO_TENANT_A_ID : null;
+          const demoUser = makeDemoUser(isAdmin, clean, undefined, tenantId);
           localStorage.setItem(DEMO_USER_STORAGE_KEY, JSON.stringify(demoUser));
           setUser(demoUser);
           setIsDemoAuth(true);
@@ -281,18 +288,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const loginDemoUser = useCallback(
-    (role: UserRole, phone?: string, tenantId?: string | null) => {
-      const defaultPhone =
-        role === "platform_admin"
-          ? "09120000000"
-          : role === "tenant_owner"
-            ? "09121002030"
-            : "09123334455";
+    (options: {
+      isPlatformAdmin?: boolean;
+      phone?: string;
+      tenantId?: string | null;
+    }) => {
+      const isPlatformAdmin = Boolean(options.isPlatformAdmin);
+      const defaultPhone = isPlatformAdmin
+        ? "09120000000"
+        : options.tenantId
+          ? "09121002030"
+          : "09123334455";
       const demoUser = makeDemoUser(
-        role,
-        phone || defaultPhone,
+        isPlatformAdmin,
+        options.phone || defaultPhone,
         undefined,
-        tenantId
+        options.tenantId ?? null
       );
       setStoredAccessToken(null);
       setToken(null);
@@ -332,6 +343,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       verifyOtp,
       loginWithPassword,
       setPassword,
+      applySessionUpdate,
       loginDemoUser,
       logout,
       refreshMe,
@@ -346,6 +358,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       verifyOtp,
       loginWithPassword,
       setPassword,
+      applySessionUpdate,
       loginDemoUser,
       logout,
       refreshMe,

@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import { useTenant } from "../../context/TenantContext";
+import { DEMO_TENANT_A_ID } from "../../lib/demoData";
 import { navigate, useLocation } from "../../lib/router";
 import type { AuthUser } from "../../lib/types";
 import { Badge } from "../../components/ui/Badge";
@@ -21,7 +22,6 @@ import {
   CardTitle,
 } from "../../components/ui/Card";
 import { Input } from "../../components/ui/Input";
-import { Select } from "../../components/ui/Select";
 
 type AuthMethod = "otp" | "password";
 
@@ -29,8 +29,6 @@ export function AuthPage({ mode }: { mode: "login" | "register" }) {
   const { search } = useLocation();
   const params = new URLSearchParams(search);
   const nextPath = params.get("next") || "";
-  const initialRole =
-    params.get("role") === "tenant_owner" ? "tenant_owner" : "customer";
 
   const { requestOtp, verifyOtp, loginWithPassword, loginDemoUser } = useAuth();
   const { isDemoMode } = useTenant();
@@ -38,9 +36,6 @@ export function AuthPage({ mode }: { mode: "login" | "register" }) {
   const [authMethod, setAuthMethod] = useState<AuthMethod>("otp");
   const [phone, setPhone] = useState("");
   const [fullName, setFullName] = useState("");
-  const [roleChoice, setRoleChoice] = useState<"customer" | "tenant_owner">(
-    initialRole
-  );
   const [otpRequested, setOtpRequested] = useState(false);
   const [debugOtp, setDebugOtp] = useState<string | null>(null);
   const [otpCode, setOtpCode] = useState("");
@@ -54,26 +49,18 @@ export function AuthPage({ mode }: { mode: "login" | "register" }) {
     if (nextPath && nextPath.startsWith("/")) {
       if (
         nextPath.startsWith("/admin") &&
-        authenticatedUser.role !== "platform_admin"
+        !authenticatedUser.is_platform_admin
       ) {
         navigate("/");
-        return;
-      }
-      if (
-        nextPath.startsWith("/panel") &&
-        authenticatedUser.role !== "tenant_owner" &&
-        authenticatedUser.role !== "platform_admin"
-      ) {
-        navigate("/my-bookings");
         return;
       }
       navigate(nextPath);
       return;
     }
 
-    if (authenticatedUser.role === "platform_admin") {
+    if (authenticatedUser.is_platform_admin) {
       navigate("/admin");
-    } else if (authenticatedUser.role === "tenant_owner") {
+    } else if (authenticatedUser.tenant_id) {
       navigate("/panel");
     } else {
       navigate("/my-bookings");
@@ -107,8 +94,6 @@ export function AuthPage({ mode }: { mode: "login" | "register" }) {
         phone,
         code: otpCode,
         full_name: fullName.trim() || undefined,
-        role: roleChoice,
-        tenant_id: null,
       });
       redirectAfterAuth(loggedIn);
     } catch (err) {
@@ -143,7 +128,7 @@ export function AuthPage({ mode }: { mode: "login" | "register" }) {
         </Badge>
         {mode === "register" && (
           <h1 className="text-2xl font-extrabold text-foreground">
-            ساخت حساب مشتری یا کسب‌وکار
+            ساخت حساب کاربری
           </h1>
         )}
         <p className="mt-1 text-sm text-muted-foreground">
@@ -200,37 +185,17 @@ export function AuthPage({ mode }: { mode: "login" | "register" }) {
                   />
                 </div>
 
-                {(mode === "register" || initialRole === "tenant_owner") && (
-                  <>
-                    <div className="flex flex-col gap-1.5">
-                      <label className="text-xs font-semibold text-foreground">
-                        نام و نام خانوادگی (برای کاربران جدید)
-                      </label>
-                      <Input
-                        placeholder="مثلاً سارا محمدی"
-                        value={fullName}
-                        onChange={(e) => setFullName(e.target.value)}
-                      />
-                    </div>
-                    <div className="flex flex-col gap-1.5">
-                      <label className="text-xs font-semibold text-foreground">
-                        نوع حساب کاربری
-                      </label>
-                      <Select
-                        value={roleChoice}
-                        onChange={(e) =>
-                          setRoleChoice(
-                            e.target.value as "customer" | "tenant_owner"
-                          )
-                        }
-                      >
-                        <option value="customer">مشتری / مراجع (رزرو نوبت)</option>
-                        <option value="tenant_owner">
-                          مالک کسب‌وکار / مدیر کلینیک
-                        </option>
-                      </Select>
-                    </div>
-                  </>
+                {mode === "register" && (
+                  <div className="flex flex-col gap-1.5">
+                    <label className="text-xs font-semibold text-foreground">
+                      نام و نام خانوادگی (اختیاری)
+                    </label>
+                    <Input
+                      placeholder="مثلاً سارا محمدی"
+                      value={fullName}
+                      onChange={(e) => setFullName(e.target.value)}
+                    />
+                  </div>
                 )}
 
                 <Button type="submit" disabled={loading}>
@@ -369,8 +334,8 @@ export function AuthPage({ mode }: { mode: "login" | "register" }) {
           <CardHeader>
             <CardTitle className="text-sm">ورود سریع در حالت دمو (آفلاین)</CardTitle>
             <CardDescription>
-              برای تست سریع پنل‌ها بدون اتصال به سرور، یکی از نقش‌ها را انتخاب
-              کنید:
+              برای تست سریع بخش‌های سامانه بدون اتصال به سرور، یکی از حساب‌های زیر
+              را انتخاب کنید:
             </CardDescription>
           </CardHeader>
           <CardContent className="flex flex-wrap gap-2">
@@ -378,31 +343,34 @@ export function AuthPage({ mode }: { mode: "login" | "register" }) {
               size="sm"
               variant="outline"
               onClick={() => {
-                loginDemoUser("customer");
+                loginDemoUser({ isPlatformAdmin: false, tenantId: null });
                 navigate(nextPath || "/my-bookings");
               }}
             >
-              ورود دمو: مشتری
+              کاربر بدون کلینیک
             </Button>
             <Button
               size="sm"
               variant="outline"
               onClick={() => {
-                loginDemoUser("tenant_owner");
-                navigate("/panel");
+                loginDemoUser({
+                  isPlatformAdmin: false,
+                  tenantId: DEMO_TENANT_A_ID,
+                });
+                navigate(nextPath || "/panel");
               }}
             >
-              ورود دمو: مالک کسب‌وکار
+              کاربر دارای کلینیک
             </Button>
             <Button
               size="sm"
               variant="outline"
               onClick={() => {
-                loginDemoUser("platform_admin");
+                loginDemoUser({ isPlatformAdmin: true, tenantId: null });
                 navigate("/admin");
               }}
             >
-              ورود دمو: ادمین کل
+              ادمین کل پلتفرم
             </Button>
           </CardContent>
         </Card>

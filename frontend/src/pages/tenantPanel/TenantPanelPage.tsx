@@ -67,6 +67,7 @@ export function TenantPanelPage({ currentPath }: { currentPath: string }) {
     plans,
     activeSubscription,
     isDemoMode,
+    createTenant,
     updateTenantSettings,
     applySubscriptionUpdate,
     refreshTenantData,
@@ -79,6 +80,14 @@ export function TenantPanelPage({ currentPath }: { currentPath: string }) {
   const [loading, setLoading] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  // Onboarding form when user has no clinic yet (!user.tenant_id)
+  const [newClinicName, setNewClinicName] = useState("");
+  const [newClinicSlug, setNewClinicSlug] = useState("");
+  const [newClinicCategory, setNewClinicCategory] = useState("clinic");
+  const [newClinicPrepay, setNewClinicPrepay] = useState(false);
+  const [newClinicPrepayAmount, setNewClinicPrepayAmount] = useState("0");
+  const [creatingClinic, setCreatingClinic] = useState(false);
 
   // Payment modal state for subscription renewal/purchase
   const [payingPlan, setPayingPlan] = useState<SubscriptionPlan | null>(null);
@@ -303,6 +312,126 @@ export function TenantPanelPage({ currentPath }: { currentPath: string }) {
     }
   }
 
+  async function handleCreateMyClinic(e: FormEvent) {
+    e.preventDefault();
+    setFeedback(null);
+    setErrorMsg(null);
+    setCreatingClinic(true);
+    try {
+      const created = await createTenant({
+        name: newClinicName.trim(),
+        slug: newClinicSlug.trim(),
+        business_category: newClinicCategory,
+        requires_prepayment: newClinicPrepay,
+        prepayment_amount: newClinicPrepay ? newClinicPrepayAmount || "0" : "0",
+      });
+      setNewClinicName("");
+      setNewClinicSlug("");
+      setFeedback(`کلینیک «${created.name}» با موفقیت ثبت شد.`);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "خطا در ثبت کلینیک جدید");
+    } finally {
+      setCreatingClinic(false);
+    }
+  }
+
+  if (!user?.tenant_id && !user?.is_platform_admin) {
+    return (
+      <div className="mx-auto flex max-w-xl flex-col gap-6 py-4">
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-lg">
+              <Building2 className="h-5 w-5 text-primary" />
+              ثبت کلینیک جدید
+            </CardTitle>
+            <CardDescription>
+              شما هنوز کلینیک یا کسب‌وکاری ثبت نکرده‌اید. با تکمیل مشخصات زیر،
+              کلینیک اختصاصی خود را بسازید و بلافاصله وارد پنل مدیریت آن شوید.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <form onSubmit={handleCreateMyClinic} className="flex flex-col gap-4">
+              <div className="flex flex-col gap-1.5">
+                <label className="text-xs font-semibold text-foreground">
+                  نام کلینیک / مرکز
+                </label>
+                <Input
+                  placeholder="مثلاً کلینیک تخصصی مهر"
+                  value={newClinicName}
+                  onChange={(e) => setNewClinicName(e.target.value)}
+                  required
+                />
+              </div>
+
+              <div className="flex flex-col gap-1.5">
+                <label className="text-xs font-semibold text-foreground">
+                  شناسه یکتا (انگلیسی)
+                </label>
+                <Input
+                  dir="ltr"
+                  placeholder="mehr-clinic"
+                  value={newClinicSlug}
+                  onChange={(e) => setNewClinicSlug(e.target.value)}
+                  required
+                />
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="flex flex-col gap-1.5">
+                  <label className="text-xs font-semibold text-foreground">
+                    دسته‌بندی کسب‌وکار
+                  </label>
+                  <Select
+                    value={newClinicCategory}
+                    onChange={(e) => setNewClinicCategory(e.target.value)}
+                  >
+                    <option value="clinic">کلینیک و مطب</option>
+                    <option value="dental">دندان‌پزشکی</option>
+                    <option value="beauty_salon">کلینیک زیبایی</option>
+                  </Select>
+                </div>
+                <div className="flex flex-col gap-1.5">
+                  <label className="text-xs font-semibold text-foreground">
+                    مبلغ پیش‌پرداخت (تومان)
+                  </label>
+                  <Input
+                    type="number"
+                    min={0}
+                    value={newClinicPrepayAmount}
+                    onChange={(e) => setNewClinicPrepayAmount(e.target.value)}
+                    disabled={!newClinicPrepay}
+                  />
+                </div>
+              </div>
+
+              <label className="flex items-center gap-2 rounded-lg border border-border bg-muted/40 p-3 text-xs font-medium text-foreground">
+                <input
+                  type="checkbox"
+                  checked={newClinicPrepay}
+                  onChange={(e) => setNewClinicPrepay(e.target.checked)}
+                />
+                دریافت پیش‌پرداخت آنلاین هنگام رزرو نوبت مشتریان
+              </label>
+
+              {errorMsg && (
+                <div className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+                  {errorMsg}
+                </div>
+              )}
+
+              <Button type="submit" disabled={creatingClinic}>
+                <Plus className="h-4 w-4" />
+                {creatingClinic
+                  ? "در حال ثبت کلینیک..."
+                  : "ثبت و ورود به پنل کلینیک"}
+              </Button>
+            </form>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
   const quotaTotal = activeSubscription?.plan_detail?.message_quota ?? 1000;
   const quotaUsed = activeSubscription?.used_quota ?? 0;
   const quotaPercent = Math.min(
@@ -319,7 +448,7 @@ export function TenantPanelPage({ currentPath }: { currentPath: string }) {
             <div className="flex flex-wrap items-center gap-2">
               <Building2 className="h-5 w-5 text-primary" />
               <h1 className="text-xl font-extrabold text-foreground">
-                پنل مدیریت کسب‌وکار: {activeTenant?.name || "سازمان من"}
+                پنل مدیریت کسب‌وکار: {activeTenant?.name || "کلینیک من"}
               </h1>
               {activeSubscription && (
                 <Badge variant={statusBadgeVariant(activeSubscription.status)}>
@@ -333,7 +462,7 @@ export function TenantPanelPage({ currentPath }: { currentPath: string }) {
             </p>
           </div>
 
-          {user?.role === "platform_admin" && tenants.length > 0 && (
+          {user?.is_platform_admin && tenants.length > 0 && (
             <div className="flex items-center gap-2">
               <span className="text-xs text-muted-foreground">انتخاب سازمان:</span>
               <div className="w-56">

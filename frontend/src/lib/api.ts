@@ -18,6 +18,7 @@ import type {
   Subscription,
   SubscriptionPlan,
   Tenant,
+  TenantCreateResponse,
   TenantUser,
 } from "./types";
 
@@ -187,8 +188,6 @@ export const gatewayApi = {
     phone: string;
     code: string;
     full_name?: string;
-    role?: "customer" | "tenant_owner";
-    tenant_id?: string | null;
   }) =>
     gatewayFetch<{
       access_token: string;
@@ -264,7 +263,24 @@ export const gatewayApi = {
     business_category?: string;
     requires_prepayment?: boolean;
     prepayment_amount?: string;
-  }) => gatewayFetch<Tenant>("/api/tenants/", { method: "POST", body }),
+  }) =>
+    gatewayFetch<TenantCreateResponse>("/api/tenants/", {
+      method: "POST",
+      body,
+    }),
+  getMyTenant: () => gatewayFetch<Tenant>("/api/tenants/my/"),
+  updateMyTenant: (
+    body: Partial<{
+      name: string;
+      business_category: string;
+      requires_prepayment: boolean;
+      prepayment_amount: string;
+    }>
+  ) =>
+    gatewayFetch<Tenant>("/api/tenants/my/", {
+      method: "PATCH",
+      body,
+    }),
   getMyTenantSettings: (tenantId: string) =>
     gatewayFetch<Tenant>(`/api/tenant-service/tenants/${tenantId}/`, {
       tenantId,

@@ -7,7 +7,6 @@ import { AuthProvider, useAuth } from "./context/AuthContext";
 import { TenantProvider } from "./context/TenantContext";
 import { ThemeProvider } from "./context/ThemeContext";
 import { navigate, useLocation } from "./lib/router";
-import type { UserRole } from "./lib/types";
 import { AuthPage } from "./pages/auth/AuthPage";
 import { BookAppointmentPage } from "./pages/customer/BookAppointmentPage";
 import { MyBookingsPage } from "./pages/customer/MyBookingsPage";
@@ -17,12 +16,12 @@ import { TenantPanelPage } from "./pages/tenantPanel/TenantPanelPage";
 import { FollowUpPortalPage } from "./pages/user/FollowUpPortalPage";
 import { UnsubscribePage } from "./pages/user/UnsubscribePage";
 
-function RoleGuard({
-  allowedRoles,
+function AuthGuard({
+  requirePlatformAdmin = false,
   currentPath,
   children,
 }: {
-  allowedRoles: UserRole[];
+  requirePlatformAdmin?: boolean;
   currentPath: string;
   children: JSX.Element;
 }) {
@@ -63,14 +62,8 @@ function RoleGuard({
     );
   }
 
-  if (!allowedRoles.includes(user.role)) {
-    const fallbackPath =
-      user.role === "platform_admin"
-        ? "/admin"
-        : user.role === "tenant_owner"
-          ? "/panel"
-          : "/my-bookings";
-
+  if (requirePlatformAdmin && !user.is_platform_admin) {
+    const fallbackPath = user.tenant_id ? "/panel" : "/my-bookings";
     return (
       <div className="mx-auto max-w-md py-8">
         <Card className="border-destructive/40">
@@ -82,8 +75,8 @@ function RoleGuard({
           </CardHeader>
           <CardContent className="flex flex-col gap-4 text-sm text-muted-foreground">
             <p>
-              حساب کاربری شما اجازه مشاهده این پنل را ندارد. می‌توانید به پنل مجاز
-              خود هدایت شوید.
+              دسترسی به این بخش فقط برای مدیر کل سامانه مجاز است. می‌توانید به
+              پنل خود هدایت شوید.
             </p>
             <div className="flex gap-2">
               <Button size="sm" onClick={() => navigate(fallbackPath)}>
@@ -117,39 +110,26 @@ function DrFlowAppContent() {
     }
     if (pathname.startsWith("/admin")) {
       return (
-        <RoleGuard allowedRoles={["platform_admin"]} currentPath={pathname}>
+        <AuthGuard requirePlatformAdmin currentPath={pathname}>
           <PlatformAdminPage currentPath={pathname} />
-        </RoleGuard>
+        </AuthGuard>
       );
     }
     if (pathname.startsWith("/panel")) {
       return (
-        <RoleGuard
-          allowedRoles={["tenant_owner", "platform_admin"]}
-          currentPath={pathname}
-        >
+        <AuthGuard currentPath={pathname}>
           <TenantPanelPage currentPath={pathname} />
-        </RoleGuard>
+        </AuthGuard>
       );
     }
     if (pathname.startsWith("/book")) {
-      return (
-        <RoleGuard
-          allowedRoles={["customer", "tenant_owner", "platform_admin"]}
-          currentPath={pathname}
-        >
-          <BookAppointmentPage />
-        </RoleGuard>
-      );
+      return <BookAppointmentPage />;
     }
     if (pathname.startsWith("/my-bookings")) {
       return (
-        <RoleGuard
-          allowedRoles={["customer", "tenant_owner", "platform_admin"]}
-          currentPath={pathname}
-        >
+        <AuthGuard currentPath={pathname}>
           <MyBookingsPage />
-        </RoleGuard>
+        </AuthGuard>
       );
     }
     if (pathname.startsWith("/followup/")) {
