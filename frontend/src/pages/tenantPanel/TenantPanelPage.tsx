@@ -491,11 +491,10 @@ export function TenantPanelPage({ currentPath }: { currentPath: string }) {
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <CreditCard className="h-4 w-4 text-primary" />
-                خرید یا تمدید اشتراک سازمان (درگاه پرداخت شبیه‌ساز)
+                خرید یا تمدید اشتراک سازمان
               </CardTitle>
               <CardDescription>
-                با پرداخت موفق از طریق درگاه پرداخت، اشتراک سازمان بلافاصله فعال شده و
-                رویداد `subscription.activated` در سیستم منتشر می‌شود.
+                بلافاصله پس از پرداخت موفق، اشتراک کلینیک شما فعال می‌شود.
               </CardDescription>
             </CardHeader>
             <CardContent>

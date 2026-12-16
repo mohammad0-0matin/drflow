@@ -7,7 +7,6 @@ import {
   CreditCard,
   Shield,
   Sparkles,
-  TicketCheck,
   TrendingUp,
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
@@ -63,7 +62,7 @@ export function HomePage() {
         <div className="mx-auto flex max-w-4xl flex-col items-center gap-6 text-center">
           <Badge variant="primary" className="px-3 py-1 text-xs">
             <Sparkles className="h-3.5 w-3.5" />
-            پلتفرم SaaS نوبت‌دهی و بازگشت هوشمند مراجعین کلینیک‌ها
+            سامانه هوشمند نوبت‌دهی و پیگیری مراجعین کلینیک‌ها
           </Badge>
 
           <h1 className="text-3xl font-extrabold leading-tight tracking-tight text-foreground sm:text-4xl">
@@ -73,8 +72,8 @@ export function HomePage() {
 
           <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground sm:text-base">
             مراجعین به‌سادگی در چند ثانیه نوبت خدمات کلینیک را رزرو می‌کنند و
-            کسب‌وکارها با اشتراک فعال، قوانین بازگشت خودکار، پیگیری عدم حضور با کد
-            تخفیف و تحلیل دقیق بازگشت سرمایه (ROI) درآمد خود را پایدار می‌سازند.
+            کسب‌وکارها با اشتراک فعال، پیگیری خودکار مراجعین و تحلیل دقیق
+            بازگشت سرمایه درآمد خود را پایدار می‌سازند.
           </p>
 
           {/* Two Distinct Primary CTA Buttons */}
@@ -158,7 +157,7 @@ export function HomePage() {
         </div>
       </section>
 
-      {/* Feature Highlights (3 Tiers) */}
+      {/* Feature Highlights */}
       <section className="grid grid-cols-1 gap-4 md:grid-cols-3">
         <Card>
           <CardHeader>
@@ -167,11 +166,11 @@ export function HomePage() {
               تجربه سریع مشتریان
             </CardTitle>
             <CardDescription>
-              ورود دوگانه با کد یکبارمصرف (OTP) یا رمز عبور و رزرو آنلاین نوبت
+              ورود سریع با کد پیامکی یا رمز عبور و رزرو آنلاین نوبت
             </CardDescription>
           </CardHeader>
           <CardContent className="text-xs leading-relaxed text-muted-foreground">
-            انتخاب کلینیک و خدمت، پرداخت امن پیش‌پرداخت در صورت نیاز سازمان و
+            انتخاب کلینیک و خدمت، پرداخت امن پیش‌پرداخت در صورت نیاز مرکز و
             مشاهده وضعیت لحظه‌ای تمام رزروها در صفحه «رزروهای من».
           </CardContent>
         </Card>
@@ -180,16 +179,16 @@ export function HomePage() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
               <TrendingUp className="h-5 w-5 text-primary" />
-              موتور هوشمند حفظ مراجعین
+              پیگیری هوشمند مراجعین
             </CardTitle>
             <CardDescription>
-              پیگیری خودکار پس از انجام نوبت و جبران هوشمند عدم حضور (No-Show)
+              یادآوری خودکار پس از انجام نوبت و پیام جبرانی در صورت عدم حضور
             </CardDescription>
           </CardHeader>
           <CardContent className="text-xs leading-relaxed text-muted-foreground">
-            با تکمیل نوبت، یادآور دوره‌ای ساخته می‌شود و در صورت عدم حضور
-            مراجع، کد تخفیف بازگشت فوری صادر و در صورت عدم مراجعه پس از مهلت
-            به‌طور خودکار متوقف (Dropped) می‌شود.
+            پس از تکمیل هر نوبت، یادآور دوره‌ای به‌صورت خودکار زمان‌بندی می‌شود
+            و در صورت عدم حضور مراجع، پیشنهاد بازگشت همراه با کد تخفیف ارسال
+            می‌گردد.
           </CardContent>
         </Card>
 
@@ -197,61 +196,15 @@ export function HomePage() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
               <CreditCard className="h-5 w-5 text-primary" />
-              ایزوله‌سازی کامل SaaS و اشتراک
+              پنل اختصاصی و امنیت کامل اطلاعات هر کلینیک
             </CardTitle>
             <CardDescription>
-              معماری میکروسرویس رویدادمحور با RabbitMQ و سهمیه‌بندی واقعی
+              مدیریت مستقل خدمات، اشتراک و آمار عملکرد هر مجموعه
             </CardDescription>
           </CardHeader>
           <CardContent className="text-xs leading-relaxed text-muted-foreground">
             هر کلینیک پنل اختصاصی مدیریت خدمات، پیش‌پرداخت، تمدید اشتراک و
-            تحلیل ROI دارد و زیرساخت پلتفرم صرفاً در اختیار ادمین کل است.
-          </CardContent>
-        </Card>
-      </section>
-
-      {/* Public Portals */}
-      <section className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        <Card>
-          <CardContent className="flex items-center justify-between gap-4 p-6">
-            <div>
-              <h3 className="text-sm font-bold text-foreground">
-                کد پیگیری یادآور (`token_code`) دارید؟
-              </h3>
-              <p className="mt-1 text-xs text-muted-foreground">
-                بدون نیاز به ورود، جزئیات یادآور و کد تخفیف خود را مشاهده و تایید
-                کنید.
-              </p>
-            </div>
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => navigate("/followup")}
-            >
-              <TicketCheck className="h-4 w-4" />
-              ورود کد پیگیری
-            </Button>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardContent className="flex items-center justify-between gap-4 p-6">
-            <div>
-              <h3 className="text-sm font-bold text-foreground">
-                مدیریت دریافت پیامک و لغو اشتراک
-              </h3>
-              <p className="mt-1 text-xs text-muted-foreground">
-                می‌توانید در هر لحظه ترجیحات اطلاع‌رسانی خود را مدیریت یا لغو
-                کنید.
-              </p>
-            </div>
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => navigate("/unsubscribe")}
-            >
-              لغو اشتراک پیامکی
-            </Button>
+            گزارش بازگشت مراجعین را با تفکیک کامل اطلاعات در اختیار دارد.
           </CardContent>
         </Card>
       </section>

@@ -9,7 +9,6 @@ import {
 } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import { useTenant } from "../../context/TenantContext";
-import { DEMO_TENANTS } from "../../lib/demoData";
 import { navigate, useLocation } from "../../lib/router";
 import type { AuthUser } from "../../lib/types";
 import { Badge } from "../../components/ui/Badge";
@@ -34,16 +33,13 @@ export function AuthPage({ mode }: { mode: "login" | "register" }) {
     params.get("role") === "tenant_owner" ? "tenant_owner" : "customer";
 
   const { requestOtp, verifyOtp, loginWithPassword, loginDemoUser } = useAuth();
-  const { tenants, isDemoMode } = useTenant();
+  const { isDemoMode } = useTenant();
 
   const [authMethod, setAuthMethod] = useState<AuthMethod>("otp");
   const [phone, setPhone] = useState("");
   const [fullName, setFullName] = useState("");
   const [roleChoice, setRoleChoice] = useState<"customer" | "tenant_owner">(
     initialRole
-  );
-  const [selectedTenantId, setSelectedTenantId] = useState(
-    tenants[0]?.id || DEMO_TENANTS[0].id
   );
   const [otpRequested, setOtpRequested] = useState(false);
   const [debugOtp, setDebugOtp] = useState<string | null>(null);
@@ -56,7 +52,10 @@ export function AuthPage({ mode }: { mode: "login" | "register" }) {
 
   function redirectAfterAuth(authenticatedUser: AuthUser) {
     if (nextPath && nextPath.startsWith("/")) {
-      if (nextPath.startsWith("/admin") && authenticatedUser.role !== "platform_admin") {
+      if (
+        nextPath.startsWith("/admin") &&
+        authenticatedUser.role !== "platform_admin"
+      ) {
         navigate("/");
         return;
       }
@@ -109,7 +108,7 @@ export function AuthPage({ mode }: { mode: "login" | "register" }) {
         code: otpCode,
         full_name: fullName.trim() || undefined,
         role: roleChoice,
-        tenant_id: roleChoice === "tenant_owner" ? selectedTenantId : null,
+        tenant_id: null,
       });
       redirectAfterAuth(loggedIn);
     } catch (err) {
@@ -136,19 +135,17 @@ export function AuthPage({ mode }: { mode: "login" | "register" }) {
     }
   }
 
-  const availableTenants = tenants.length > 0 ? tenants : DEMO_TENANTS;
-
   return (
     <div className="mx-auto flex max-w-lg flex-col gap-6">
       <div className="text-center">
         <Badge variant="primary" className="mb-2">
           {mode === "register" ? "ثبت‌نام سریع در DrFlow" : "ورود به حساب کاربری"}
         </Badge>
-        <h1 className="text-2xl font-extrabold text-foreground">
-          {mode === "register"
-            ? "ساخت حساب مشتری یا کسب‌وکار"
-            : "ورود دوگانه به پلتفرم DrFlow"}
-        </h1>
+        {mode === "register" && (
+          <h1 className="text-2xl font-extrabold text-foreground">
+            ساخت حساب مشتری یا کسب‌وکار
+          </h1>
+        )}
         <p className="mt-1 text-sm text-muted-foreground">
           با شماره موبایل و کد یکبارمصرف (OTP) یا با رمز عبور ثبت‌شده وارد شوید.
         </p>
@@ -233,23 +230,6 @@ export function AuthPage({ mode }: { mode: "login" | "register" }) {
                         </option>
                       </Select>
                     </div>
-                    {roleChoice === "tenant_owner" && (
-                      <div className="flex flex-col gap-1.5">
-                        <label className="text-xs font-semibold text-foreground">
-                          سازمان / کلینیک متصل
-                        </label>
-                        <Select
-                          value={selectedTenantId}
-                          onChange={(e) => setSelectedTenantId(e.target.value)}
-                        >
-                          {availableTenants.map((t) => (
-                            <option key={t.id} value={t.id}>
-                              {t.name}
-                            </option>
-                          ))}
-                        </Select>
-                      </div>
-                    )}
                   </>
                 )}
 
@@ -372,9 +352,7 @@ export function AuthPage({ mode }: { mode: "login" | "register" }) {
               type="button"
               onClick={() =>
                 navigate(
-                  mode === "login"
-                    ? `/register${search}`
-                    : `/login${search}`
+                  mode === "login" ? `/register${search}` : `/login${search}`
                 )
               }
               className="flex items-center gap-1 font-semibold text-primary hover:underline"
@@ -391,7 +369,8 @@ export function AuthPage({ mode }: { mode: "login" | "register" }) {
           <CardHeader>
             <CardTitle className="text-sm">ورود سریع در حالت دمو (آفلاین)</CardTitle>
             <CardDescription>
-              برای تست سریع تفکیک ۳ پنل بدون نیاز به سرور بک‌اند، یکی از نقش‌ها را انتخاب کنید:
+              برای تست سریع پنل‌ها بدون اتصال به سرور، یکی از نقش‌ها را انتخاب
+              کنید:
             </CardDescription>
           </CardHeader>
           <CardContent className="flex flex-wrap gap-2">

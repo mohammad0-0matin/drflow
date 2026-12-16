@@ -35,7 +35,6 @@ export function AppShell({ currentPath, children }: AppShellProps) {
     activeSubscription,
     isDemoMode,
     connectionNotice,
-    lastCorrelationId,
     retryLiveConnection,
   } = useTenant();
 
@@ -65,12 +64,12 @@ export function AppShell({ currentPath, children }: AppShellProps) {
                   <span className="text-lg font-extrabold tracking-tight text-foreground">
                     DrFlow
                   </span>
-                  <Badge variant={isDemoMode ? "warning" : "success"}>
-                    {isDemoMode ? "حالت دمو (آفلاین)" : "متصل به Gateway"}
-                  </Badge>
+                  {isDemoMode && (
+                    <Badge variant="warning">حالت دمو (آفلاین)</Badge>
+                  )}
                 </div>
                 <p className="text-xs text-muted-foreground">
-                  پلتفرم هوشمند نوبت‌دهی، حفظ و بازگشت مراجعین
+                  سامانه هوشمند نوبت‌دهی و پیگیری مراجعین
                 </p>
               </div>
             </button>
@@ -151,9 +150,9 @@ export function AppShell({ currentPath, children }: AppShellProps) {
             </Button>
           </nav>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center justify-end gap-2 shrink-0">
             {isTenantOwner && activeTenant && (
-              <div className="flex items-center gap-1.5 rounded-md border border-border bg-muted/60 px-2.5 py-1 text-xs">
+              <div className="flex items-center gap-1.5 rounded-lg border border-border bg-muted/60 px-2.5 py-1.5 text-xs">
                 <span className="font-semibold text-foreground">
                   {activeTenant.name}
                 </span>
@@ -163,15 +162,6 @@ export function AppShell({ currentPath, children }: AppShellProps) {
                   </Badge>
                 )}
               </div>
-            )}
-
-            {lastCorrelationId && (
-              <span
-                title={`آخرین شناسه ردیابی درخواست: ${lastCorrelationId}`}
-                className="hidden rounded-md border border-border bg-muted px-2 py-1 font-mono text-[11px] text-muted-foreground xl:inline-block"
-              >
-                CID: {lastCorrelationId.slice(0, 8)}
-              </span>
             )}
 
             {isDemoMode && (
@@ -185,50 +175,60 @@ export function AppShell({ currentPath, children }: AppShellProps) {
               </Button>
             )}
 
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={toggleTheme}
-              aria-label="تغییر تم روشن یا تاریک"
-            >
-              {theme === "dark" ? (
-                <>
-                  <Sun className="h-4 w-4" />
-                  <span className="hidden sm:inline">روشن</span>
-                </>
-              ) : (
-                <>
-                  <Moon className="h-4 w-4" />
-                  <span className="hidden sm:inline">تاریک</span>
-                </>
-              )}
-            </Button>
-
-            {isAuthenticated && user ? (
-              <div className="flex items-center gap-2">
-                <div className="hidden flex-col text-right sm:flex">
-                  <span className="text-xs font-bold text-foreground">
+            <div className="flex items-center gap-2 rounded-xl border border-border bg-muted/40 px-2 py-1">
+              {isAuthenticated && user && (
+                <div className="hidden items-center gap-1.5 border-l border-border pl-2 text-right sm:flex">
+                  <span className="text-xs font-bold text-foreground whitespace-nowrap">
                     {user.full_name || user.phone}
                   </span>
-                  <span className="text-[11px] text-muted-foreground">
-                    {translateLabel(user.role)}
+                  <span className="text-[11px] text-muted-foreground whitespace-nowrap">
+                    / {translateLabel(user.role)}
                   </span>
                 </div>
-                <Button variant="outline" size="sm" onClick={handleLogout}>
+              )}
+
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={toggleTheme}
+                aria-label="تغییر تم روشن یا تاریک"
+                className="h-8 px-2.5"
+              >
+                {theme === "dark" ? (
+                  <>
+                    <Sun className="h-4 w-4" />
+                    <span className="hidden sm:inline">روشن</span>
+                  </>
+                ) : (
+                  <>
+                    <Moon className="h-4 w-4" />
+                    <span className="hidden sm:inline">تاریک</span>
+                  </>
+                )}
+              </Button>
+
+              {isAuthenticated && user ? (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={handleLogout}
+                  className="h-8"
+                >
                   <LogOut className="h-3.5 w-3.5" />
                   خروج
                 </Button>
-              </div>
-            ) : (
-              <Button
-                variant="primary"
-                size="sm"
-                onClick={() => navigate("/login")}
-              >
-                <LogIn className="h-3.5 w-3.5" />
-                ورود / ثبت‌نام
-              </Button>
-            )}
+              ) : (
+                <Button
+                  variant="primary"
+                  size="sm"
+                  onClick={() => navigate("/login")}
+                  className="h-8"
+                >
+                  <LogIn className="h-3.5 w-3.5" />
+                  ورود / ثبت‌نام
+                </Button>
+              )}
+            </div>
           </div>
         </div>
       </header>
