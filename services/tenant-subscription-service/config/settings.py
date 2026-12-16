@@ -2,6 +2,7 @@
 
 import os
 from pathlib import Path
+from urllib.parse import parse_qs, unquote, urlparse
 from dotenv import load_dotenv
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -18,16 +19,45 @@ def _env_bool(key: str, default: bool = False) -> bool:
     return val.strip().lower() in {"1", "true", "yes", "on"}
 
 
+def _parse_database_url(raw_url: str) -> dict:
+    parsed = urlparse(raw_url)
+    query = parse_qs(parsed.query)
+    options = {}
+    if "sslmode" in query and query["sslmode"]:
+        options["sslmode"] = query["sslmode"][0]
+    cfg = {
+        "ENGINE": "django.db.backends.postgresql",
+        "NAME": unquote(parsed.path.lstrip("/")),
+        "USER": unquote(parsed.username or ""),
+        "PASSWORD": unquote(parsed.password or ""),
+        "HOST": parsed.hostname or "localhost",
+        "PORT": str(parsed.port or 5432),
+        "CONN_MAX_AGE": int(os.getenv("DB_CONN_MAX_AGE", "60")),
+    }
+    if options:
+        cfg["OPTIONS"] = options
+    return cfg
+
+
 SECRET_KEY = os.getenv(
     "TENANT_SERVICE_SECRET_KEY",
     os.getenv("DJANGO_SECRET_KEY", "dev-insecure-tenant-subscription-key"),
 )
 DEBUG = _env_bool("TENANT_SERVICE_DEBUG", _env_bool("DEBUG", True))
 
-ALLOWED_HOSTS = [
-    h.strip()
-    for h in os.getenv("TENANT_SERVICE_ALLOWED_HOSTS", "localhost,127.0.0.1,tenant-subscription-service").split(",")
-    if h.strip()
+_raw_hosts = os.getenv(
+    "TENANT_SERVICE_ALLOWED_HOSTS",
+    os.getenv(
+        "ALLOWED_HOSTS",
+        "localhost,127.0.0.1,tenant-subscription-service,.koyeb.app,.onrender.com",
+    ),
+)
+ALLOWED_HOSTS = [h.strip() for h in _raw_hosts.split(",") if h.strip()]
+
+CORS_ALLOWED_ORIGINS = [
+    o.strip()
+    for o in os.getenv("CORS_ALLOWED_ORIGINS", "").split(",")
+    if o.strip()
 ]
 
 INSTALLED_APPS = [
@@ -79,6 +109,7 @@ ASGI_APPLICATION = "config.asgi.application"
 
 # Dedicated PostgreSQL Database Configuration (tenant_subscription_db only)
 DB_ENGINE = os.getenv("TENANT_DB_ENGINE", "django.db.backends.postgresql")
+_db_url = os.getenv("TENANT_DATABASE_URL") or os.getenv("DATABASE_URL")
 if DB_ENGINE == "django.db.backends.sqlite3":
     DATABASES = {
         "default": {
@@ -86,6 +117,8 @@ if DB_ENGINE == "django.db.backends.sqlite3":
             "NAME": os.getenv("TENANT_SQLITE_PATH", str(BASE_DIR / "db.sqlite3")),
         }
     }
+elif _db_url:
+    DATABASES = {"default": _parse_database_url(_db_url)}
 else:
     DATABASES = {
         "default": {

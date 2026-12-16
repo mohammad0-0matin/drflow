@@ -1,0 +1,10 @@
+User-agent: *
+Allow: /
+Allow: /book
+Disallow: /panel
+Disallow: /panel/
+Disallow: /admin
+Disallow: /admin/
+Disallow: /my-bookings
+
+Sitemap: https://drflow.pages.dev/sitemap.xml

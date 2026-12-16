@@ -1,0 +1,36 @@
+# Lightweight single-container image for free-tier PaaS (Koyeb / Render)
+# Connects externally to Neon Postgres (DATABASE_URL) and CloudAMQP (RABBITMQ_URL)
+FROM python:3.12-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1
+
+WORKDIR /app
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    libpq5 \
+    && rm -rf /var/lib/apt/lists/*
+
+# Install dependencies for all 3 Django services + API Gateway + gunicorn
+COPY services/tenant-subscription-service/requirements.txt /tmp/req-tenant.txt
+COPY services/retention-engine-service/requirements.txt /tmp/req-retention.txt
+COPY services/notification-service/requirements.txt /tmp/req-notification.txt
+COPY gateway/requirements.txt /tmp/req-gateway.txt
+
+RUN pip install --upgrade pip \
+    && pip install -r /tmp/req-tenant.txt \
+    && pip install -r /tmp/req-retention.txt \
+    && pip install -r /tmp/req-notification.txt \
+    && pip install -r /tmp/req-gateway.txt \
+    && pip install gunicorn
+
+COPY services /app/services
+COPY gateway /app/gateway
+COPY scripts/start_cloud.sh /app/scripts/start_cloud.sh
+
+RUN chmod +x /app/scripts/start_cloud.sh
+
+EXPOSE 8000
+
+CMD ["/app/scripts/start_cloud.sh"]

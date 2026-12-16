@@ -18,7 +18,7 @@ def _env_bool(key: str, default: bool = False) -> bool:
 
 class Settings:
     SERVICE_NAME: str = "api-gateway"
-    GATEWAY_PORT: int = int(os.getenv("GATEWAY_PORT", "8000"))
+    GATEWAY_PORT: int = int(os.getenv("PORT", os.getenv("GATEWAY_PORT", "8000")))
 
     TENANT_SERVICE_URL: str = os.getenv(
         "TENANT_SERVICE_URL", "http://tenant-subscription-service:8001"
@@ -39,6 +39,15 @@ class Settings:
     )
     JWT_ALGORITHM: str = os.getenv("JWT_ALGORITHM", "HS256")
     GATEWAY_REQUIRE_JWT: bool = _env_bool("GATEWAY_REQUIRE_JWT", False)
+
+    CORS_ALLOWED_ORIGINS: list[str] = [
+        o.strip()
+        for o in os.getenv("CORS_ALLOWED_ORIGINS", "*").split(",")
+        if o.strip()
+    ]
+    CORS_ALLOW_ORIGIN_REGEX: str | None = os.getenv(
+        "CORS_ALLOW_ORIGIN_REGEX", r"https://.*\.pages\.dev"
+    ) or None
 
     ACTIVITY_LOG_MAX_ENTRIES: int = int(
         os.getenv("GATEWAY_ACTIVITY_LOG_MAX_ENTRIES", "1000")
