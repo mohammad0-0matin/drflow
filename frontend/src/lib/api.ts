@@ -23,7 +23,10 @@ import type {
 } from "./types";
 
 export const API_GATEWAY_URL = (
-  import.meta.env.VITE_API_GATEWAY_URL || "http://localhost:8000"
+  import.meta.env.VITE_API_BASE_URL ||
+  import.meta.env.VITE_API_GATEWAY_URL ||
+  import.meta.env.VITE_API_URL ||
+  "http://localhost:8000"
 ).replace(/\/+$/, "");
 
 export const AUTH_TOKEN_STORAGE_KEY = "drflow_access_token";
