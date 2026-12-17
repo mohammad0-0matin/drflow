@@ -106,7 +106,7 @@ ASGI_APPLICATION = "config.asgi.application"
 
 # Dedicated PostgreSQL Database Configuration (notification_db only)
 DB_ENGINE = os.getenv("NOTIFICATION_DB_ENGINE", "django.db.backends.postgresql")
-_db_url = os.getenv("NOTIFICATION_DATABASE_URL") or os.getenv("DATABASE_URL")
+_db_url = (os.getenv("NOTIFICATION_DATABASE_URL") or os.getenv("DATABASE_URL") or "").strip()
 if DB_ENGINE == "django.db.backends.sqlite3":
     DATABASES = {
         "default": {

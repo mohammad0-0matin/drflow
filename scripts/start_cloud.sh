@@ -20,6 +20,10 @@ if [[ -n "$TENANT_DB_URL" && "$TENANT_DB_URL" == "$RETENTION_DB_URL" ]]; then
   echo "[DrFlow Cloud] Guide: Create separate databases on Neon (tenant_subscription_db, retention_engine_db, notification_db) and set TENANT_DATABASE_URL, RETENTION_DATABASE_URL, NOTIFICATION_DATABASE_URL separately to avoid django_migrations conflicts."
 fi
 
+if [[ -z "$NOTIFICATION_DB_URL" ]]; then
+  echo "[DrFlow Cloud] WARNING: NOTIFICATION_DATABASE_URL and DATABASE_URL are both empty; notification-service will fall back to local host 'postgres-notification'."
+fi
+
 echo "[DrFlow Cloud] Running database migrations..."
 DATABASE_URL="$TENANT_DB_URL" python "$ROOT_DIR/services/tenant-subscription-service/manage.py" migrate --noinput
 DATABASE_URL="$RETENTION_DB_URL" python "$ROOT_DIR/services/retention-engine-service/manage.py" migrate --noinput
