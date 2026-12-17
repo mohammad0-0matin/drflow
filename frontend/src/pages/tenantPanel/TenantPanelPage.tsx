@@ -875,13 +875,36 @@ export function TenantPanelPage({ currentPath }: { currentPath: string }) {
                           روز
                         </p>
                       </div>
-                      <Button
-                        size="sm"
-                        variant={srv.is_active ? "outline" : "secondary"}
-                        onClick={() => void handleToggleServiceActive(srv)}
-                      >
-                        {srv.is_active ? "فعال (غیرفعال‌سازی)" : "غیرفعال (فعال‌سازی)"}
-                      </Button>
+                      <div className="flex shrink-0 items-center gap-2">
+                        <span
+                          className={`text-xs font-medium ${
+                            srv.is_active
+                              ? "text-success"
+                              : "text-muted-foreground"
+                          }`}
+                        >
+                          {srv.is_active ? "فعال" : "غیرفعال"}
+                        </span>
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={srv.is_active}
+                          aria-label={`تغییر وضعیت خدمت ${srv.title}`}
+                          onClick={() => void handleToggleServiceActive(srv)}
+                          dir="ltr"
+                          className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                            srv.is_active
+                              ? "bg-success"
+                              : "bg-muted-foreground/30"
+                          }`}
+                        >
+                          <span
+                            className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-card shadow-sm transition-transform duration-200 ease-in-out ${
+                              srv.is_active ? "translate-x-5" : "translate-x-0"
+                            }`}
+                          />
+                        </button>
+                      </div>
                     </div>
                   ))
                 )}
