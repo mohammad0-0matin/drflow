@@ -41,8 +41,9 @@ FOLLOWUP_TOKEN = "ARIA9042K"
 
 
 def _setup_django(service_dir: Path) -> None:
-    os.chdir(service_dir)
-    sys.path.insert(0, str(service_dir))
+    target_dir = service_dir if service_dir.exists() else Path.cwd()
+    os.chdir(target_dir)
+    sys.path.insert(0, str(target_dir))
     os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
     import django
 
