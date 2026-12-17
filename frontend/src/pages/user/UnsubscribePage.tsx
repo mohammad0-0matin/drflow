@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { CheckCircle2, UserX } from "lucide-react";
 import { useTenant } from "../../context/TenantContext";
 import { GatewayConnectionError, gatewayApi } from "../../lib/api";
@@ -14,15 +14,55 @@ import {
 import { Input } from "../../components/ui/Input";
 import { Select } from "../../components/ui/Select";
 
+interface ClinicOption {
+  id: string;
+  name: string;
+}
+
 export function UnsubscribePage() {
-  const { tenants, isDemoMode } = useTenant();
+  const { isDemoMode } = useTenant();
   const [mode, setMode] = useState<"token" | "contact">("token");
   const [token, setToken] = useState("");
-  const [tenantId, setTenantId] = useState(tenants[0]?.id || DEMO_TENANTS[0].id);
+  const [clinicOptions, setClinicOptions] = useState<ClinicOption[]>([]);
+  const [tenantId, setTenantId] = useState("");
   const [phone, setPhone] = useState("");
   const [loading, setLoading] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    async function loadPublicClinics() {
+      if (isDemoMode) {
+        if (!active) return;
+        const fallback = DEMO_TENANTS.map((t) => ({ id: t.id, name: t.name }));
+        setClinicOptions(fallback);
+        setTenantId((prev) => prev || fallback[0]?.id || "");
+        return;
+      }
+      try {
+        const res = await gatewayApi.listPublicTenants();
+        if (!active) return;
+        const items = (res.results || []).map((pt) => ({
+          id: pt.tenant_id,
+          name: pt.tenant_name,
+        }));
+        setClinicOptions(items);
+        setTenantId((prev) => prev || items[0]?.id || "");
+      } catch (err) {
+        if (!active) return;
+        if (err instanceof GatewayConnectionError) {
+          const fallback = DEMO_TENANTS.map((t) => ({ id: t.id, name: t.name }));
+          setClinicOptions(fallback);
+          setTenantId((prev) => prev || fallback[0]?.id || "");
+        }
+      }
+    }
+    void loadPublicClinics();
+    return () => {
+      active = false;
+    };
+  }, [isDemoMode]);
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -118,12 +158,17 @@ export function UnsubscribePage() {
                 <Select
                   value={tenantId}
                   onChange={(e) => setTenantId(e.target.value)}
+                  required
                 >
-                  {tenants.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.name}
-                    </option>
-                  ))}
+                  {clinicOptions.length === 0 ? (
+                    <option value="">کلینیک فعالی یافت نشد</option>
+                  ) : (
+                    clinicOptions.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.name}
+                      </option>
+                    ))
+                  )}
                 </Select>
                 <Input
                   placeholder="شماره تماس (+98912...)"

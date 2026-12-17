@@ -585,4 +585,86 @@ describe("DrFlow Unified Access RTL Frontend", () => {
     ).toBeInTheDocument();
     expect(patchCalled).toBe(true);
   });
+
+  it("loads public clinics on /unsubscribe by contact even when logged-in user owns zero clinics", async () => {
+    localStorage.setItem("drflow_access_token", "live-jwt-patient");
+    window.history.pushState({}, "", "/unsubscribe");
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url.includes("/api/auth/me/")) {
+        return new Response(
+          JSON.stringify({
+            user: {
+              id: "user-patient",
+              phone: "09123334455",
+              full_name: "سارا محمدی",
+              is_platform_admin: false,
+              tenant_id: null,
+              tenant_ids: [],
+              tenant_name: "",
+              has_password: true,
+              is_active: true,
+              created_at: "2026-12-16T00:00:00Z",
+            },
+            is_platform_admin: false,
+            tenant_id: null,
+            subscription: null,
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      }
+      if (url.includes("/api/tenants/my/")) {
+        return new Response(
+          JSON.stringify({ count: 0, results: [], active_tenant_id: null }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      }
+      if (url.includes("/api/public/tenants/")) {
+        return new Response(
+          JSON.stringify({
+            count: 2,
+            results: [
+              {
+                tenant_id: DEMO_TENANT_A_ID,
+                tenant_name: "کلینیک لبخند پارسیان",
+                slug: "parsian",
+                business_category: "dental",
+                requires_prepayment: true,
+                prepayment_amount: "150000.00",
+                subscription_status: "active",
+              },
+              {
+                tenant_id: "22222222-2222-4222-8222-222222222222",
+                tenant_name: "کلینیک پوست بهار",
+                slug: "bahar",
+                business_category: "beauty",
+                requires_prepayment: false,
+                prepayment_amount: "0",
+                subscription_status: "active",
+              },
+            ],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      }
+      return new Response(JSON.stringify([]), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    });
+
+    render(<App />);
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "با شماره تماس و کلینیک" })
+    );
+
+    expect(
+      await screen.findByRole("option", { name: "کلینیک لبخند پارسیان" })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("option", { name: "کلینیک پوست بهار" })
+    ).toBeInTheDocument();
+  });
 });
