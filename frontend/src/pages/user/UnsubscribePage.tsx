@@ -21,8 +21,12 @@ interface ClinicOption {
 
 export function UnsubscribePage() {
   const { isDemoMode } = useTenant();
+  const initialUrlToken =
+    typeof window !== "undefined"
+      ? new URLSearchParams(window.location.search).get("token")?.trim() || ""
+      : "";
   const [mode, setMode] = useState<"token" | "contact">("token");
-  const [token, setToken] = useState("");
+  const [token, setToken] = useState(initialUrlToken);
   const [clinicOptions, setClinicOptions] = useState<ClinicOption[]>([]);
   const [tenantId, setTenantId] = useState("");
   const [phone, setPhone] = useState("");

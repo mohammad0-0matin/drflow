@@ -1,5 +1,6 @@
 """Notification rendering, preference/subscription gating, dispatch simulation, and opt-out services."""
 
+import os
 import uuid
 from django.db import transaction
 from django.db.models import Q
@@ -165,6 +166,13 @@ def execute_dispatch(
             phone=dispatch.recipient_phone,
             email=dispatch.recipient_email,
         )
+        if pref is None and (dispatch.recipient_phone or dispatch.recipient_email):
+            pref = NotificationPreference.unscoped.create(
+                tenant_id=dispatch.tenant_id,
+                recipient_phone=dispatch.recipient_phone,
+                recipient_email=dispatch.recipient_email,
+            )
+
         if pref is not None:
             if not pref.allows_channel(dispatch.channel):
                 return _record_blocked(
@@ -201,6 +209,14 @@ def execute_dispatch(
                     correlation_id=resolved_corr,
                 )
 
+            if pref.unsubscribe_token and "لغو پیامک" not in (dispatch.rendered_body or ""):
+                frontend_base = os.getenv("FRONTEND_BASE_URL", "").strip().rstrip("/")
+                if frontend_base:
+                    optout_footer = f"\nلغو پیامک: {frontend_base}/unsubscribe?token={pref.unsubscribe_token}"
+                else:
+                    optout_footer = f"\nکد لغو پیامک: {pref.unsubscribe_token}"
+                dispatch.rendered_body = f"{dispatch.rendered_body}{optout_footer}".strip()
+
         success, provider, code_or_msg_id, error_msg = _simulate_provider_send(dispatch)
         attempt = dispatch.retry_count + 1
 
@@ -218,6 +234,7 @@ def execute_dispatch(
                     "provider_message_id",
                     "error_message",
                     "sent_at",
+                    "rendered_body",
                     "updated_at",
                 ]
             )
@@ -262,7 +279,7 @@ def execute_dispatch(
             dispatch.provider = provider
             dispatch.error_message = error_msg
             dispatch.save(
-                update_fields=["status", "provider", "error_message", "updated_at"]
+                update_fields=["status", "provider", "error_message", "rendered_body", "updated_at"]
             )
             DeliveryLog.unscoped.create(
                 tenant_id=dispatch.tenant_id,

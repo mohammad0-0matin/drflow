@@ -667,4 +667,14 @@ describe("DrFlow Unified Access RTL Frontend", () => {
       screen.getByRole("option", { name: "کلینیک پوست بهار" })
     ).toBeInTheDocument();
   });
+
+  it("prefills token input on /unsubscribe when ?token= query param is provided", async () => {
+    vi.spyOn(globalThis, "fetch").mockRejectedValue(new TypeError("Offline"));
+    window.history.pushState({}, "", "/unsubscribe?token=UNSUBTEST99");
+
+    render(<App />);
+
+    const unsubInput = await screen.findByPlaceholderText(/کد اختصاصی لغو پیامک/i);
+    expect(unsubInput).toHaveValue("UNSUBTEST99");
+  });
 });

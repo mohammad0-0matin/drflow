@@ -82,6 +82,10 @@ class NotificationEventConsumerTests(TestCase):
         self.assertEqual(dispatch.status, MessageDispatch.Status.SENT)
         self.assertIn("سارا محمدی", dispatch.rendered_body)
         self.assertIn("DRF-ABC123", dispatch.rendered_body)
+        pref = NotificationPreference.objects.for_tenant(self.tenant_id).get(
+            recipient_phone=dispatch.recipient_phone
+        )
+        self.assertIn(pref.unsubscribe_token, dispatch.rendered_body)
         self.assertEqual(
             DeliveryLog.objects.for_tenant(self.tenant_id)
             .filter(dispatch=dispatch, status=MessageDispatch.Status.SENT)
