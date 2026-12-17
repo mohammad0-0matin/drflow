@@ -17,7 +17,7 @@ import { Select } from "../../components/ui/Select";
 export function UnsubscribePage() {
   const { tenants, isDemoMode } = useTenant();
   const [mode, setMode] = useState<"token" | "contact">("token");
-  const [token, setToken] = useState("UNSUBARIA1042");
+  const [token, setToken] = useState("");
   const [tenantId, setTenantId] = useState(tenants[0]?.id || DEMO_TENANTS[0].id);
   const [phone, setPhone] = useState("");
   const [loading, setLoading] = useState(false);

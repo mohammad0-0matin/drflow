@@ -25,7 +25,7 @@ interface FollowUpPortalPageProps {
 
 export function FollowUpPortalPage({ initialToken = "" }: FollowUpPortalPageProps) {
   const { isDemoMode } = useTenant();
-  const [tokenInput, setTokenInput] = useState(initialToken || "ARIA9042K");
+  const [tokenInput, setTokenInput] = useState(initialToken);
   const [detail, setDetail] = useState<PublicFollowUpDetail | null>(null);
   const [notes, setNotes] = useState("");
   const [revenue, setRevenue] = useState("850000");

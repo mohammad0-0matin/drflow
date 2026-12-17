@@ -97,9 +97,9 @@ export function TenantPanelPage({ currentPath }: { currentPath: string }) {
 
   // Service creation form
   const [srvTitle, setSrvTitle] = useState("");
-  const [srvDuration, setSrvDuration] = useState("30");
-  const [srvPrice, setSrvPrice] = useState("1000000");
-  const [srvFollowupDays, setSrvFollowupDays] = useState("30");
+  const [srvDuration, setSrvDuration] = useState("");
+  const [srvPrice, setSrvPrice] = useState("");
+  const [srvFollowupDays, setSrvFollowupDays] = useState("");
 
   useEffect(() => {
     if (activeTenant) {
@@ -288,6 +288,9 @@ export function TenantPanelPage({ currentPath }: { currentPath: string }) {
         setServices((prev) => [created, ...prev]);
       }
       setSrvTitle("");
+      setSrvDuration("");
+      setSrvPrice("");
+      setSrvFollowupDays("");
       setFeedback("خدمت جدید با موفقیت اضافه شد.");
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "خطا در افزودن خدمت");
@@ -438,7 +441,7 @@ export function TenantPanelPage({ currentPath }: { currentPath: string }) {
     activeSubscription?.total_quota ??
     (activeSubscription
       ? activeSubscription.used_quota + activeSubscription.remaining_quota
-      : 1000);
+      : 0);
   const quotaUsed = activeSubscription?.used_quota ?? 0;
   const quotaPercent = Math.min(
     100,

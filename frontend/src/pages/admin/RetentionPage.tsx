@@ -46,8 +46,8 @@ export function RetentionPage({ onOpenUserFollowUp }: RetentionPageProps) {
   // Rule form
   const [ruleTitle, setRuleTitle] = useState("");
   const [ruleCategory, setRuleCategory] = useState("beauty");
-  const [ruleDays, setRuleDays] = useState("30");
-  const [rulePrefix, setRulePrefix] = useState("DRF");
+  const [ruleDays, setRuleDays] = useState("");
+  const [rulePrefix, setRulePrefix] = useState("");
   // Visit form
   const [visitPatientId, setVisitPatientId] = useState("");
   const [visitRuleId, setVisitRuleId] = useState("");
@@ -158,6 +158,8 @@ export function RetentionPage({ onOpenUserFollowUp }: RetentionPageProps) {
         setVisitRuleId(created.id);
       }
       setRuleTitle("");
+      setRuleDays("");
+      setRulePrefix("");
       setFeedback("قانون بازگشت جدید با موفقیت تعریف شد.");
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "خطا در ثبت قانون بازگشت");

@@ -429,12 +429,12 @@ describe("DrFlow Unified Access RTL Frontend", () => {
     expect(
       await screen.findByText(/لغو دریافت پیامک‌های یادآور/i)
     ).toBeInTheDocument();
-    expect(
-      screen.getByPlaceholderText(/کد اختصاصی لغو پیامک/i)
-    ).toBeInTheDocument();
+    const unsubInput = screen.getByPlaceholderText(/کد اختصاصی لغو پیامک/i);
+    expect(unsubInput).toHaveValue("");
     expect(screen.queryByText(/Opt-Out/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/لغو اشتراک/i)).not.toBeInTheDocument();
 
+    fireEvent.change(unsubInput, { target: { value: "UNSUBARIA1042" } });
     fireEvent.click(
       screen.getByRole("button", { name: "توقف ارسال پیامک" })
     );
