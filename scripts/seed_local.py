@@ -638,7 +638,13 @@ def _python_for_service(service_name: str) -> str:
     return sys.executable
 
 
-def run_all_services() -> None:
+def run_all_services(use_sqlite: bool = False) -> None:
+    env = os.environ.copy()
+    if use_sqlite:
+        env["TENANT_DB_ENGINE"] = "django.db.backends.sqlite3"
+        env["RETENTION_DB_ENGINE"] = "django.db.backends.sqlite3"
+        env["NOTIFICATION_DB_ENGINE"] = "django.db.backends.sqlite3"
+
     services = [
         ("tenant", "tenant-subscription-service"),
         ("retention", "retention-engine-service"),
@@ -646,10 +652,31 @@ def run_all_services() -> None:
     ]
     for flag, svc_dir in services:
         py = _python_for_service(svc_dir)
-        subprocess.run(
-            [py, str(Path(__file__).resolve()), "--service", flag],
-            check=True,
-        )
+        svc_path = ROOT_DIR / "services" / svc_dir
+        if use_sqlite:
+            subprocess.run(
+                [py, str(svc_path / "manage.py"), "migrate", "--noinput"],
+                check=True,
+                env=env,
+            )
+        cmd = [py, str(Path(__file__).resolve()), "--service", flag]
+        if use_sqlite:
+            cmd.append("--sqlite")
+        try:
+            subprocess.run(cmd, check=True, env=env)
+        except subprocess.CalledProcessError as exc:
+            print(
+                "\n[seed_local] ERROR: Failed connecting to PostgreSQL (likely Docker Compose is not running).",
+                file=sys.stderr,
+            )
+            print(
+                "[seed_local] TIP: Run with SQLite locally without Docker Compose:\n"
+                "  python3 scripts/seed_local.py --sqlite\n"
+                "  or start all local services + seed with:\n"
+                "  ./scripts/run_local.sh",
+                file=sys.stderr,
+            )
+            sys.exit(exc.returncode)
 
     print("\n" + "=" * 60)
     print("DrFlow Local Seed Complete! Test Credentials & Sample Tokens:")
@@ -672,10 +699,20 @@ def main() -> None:
         default="all",
         help="Target service to seed (default: all)",
     )
+    parser.add_argument(
+        "--sqlite",
+        action="store_true",
+        help="Use local SQLite databases (no Docker/PostgreSQL required) and run migrations automatically.",
+    )
     args = parser.parse_args()
 
+    if args.sqlite:
+        os.environ["TENANT_DB_ENGINE"] = "django.db.backends.sqlite3"
+        os.environ["RETENTION_DB_ENGINE"] = "django.db.backends.sqlite3"
+        os.environ["NOTIFICATION_DB_ENGINE"] = "django.db.backends.sqlite3"
+
     if args.service == "all":
-        run_all_services()
+        run_all_services(use_sqlite=args.sqlite)
     elif args.service == "tenant":
         seed_tenant_service()
     elif args.service == "retention":
