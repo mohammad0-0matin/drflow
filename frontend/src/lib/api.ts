@@ -273,6 +273,7 @@ export const gatewayApi = {
     business_category?: string;
     requires_prepayment?: boolean;
     prepayment_amount?: string;
+    owner_phone?: string;
   }) =>
     gatewayFetch<TenantCreateResponse>("/api/tenants/", {
       method: "POST",

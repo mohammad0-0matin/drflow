@@ -6,6 +6,8 @@ from apps.tenants.models import Tenant, TenantUser
 
 
 class TenantSerializer(serializers.ModelSerializer):
+    owner_phone = serializers.SerializerMethodField(read_only=True)
+
     class Meta:
         model = Tenant
         fields = [
@@ -18,10 +20,14 @@ class TenantSerializer(serializers.ModelSerializer):
             "timezone",
             "locale",
             "is_active",
+            "owner_phone",
             "created_at",
             "updated_at",
         ]
-        read_only_fields = ["id", "created_at", "updated_at"]
+        read_only_fields = ["id", "owner_phone", "created_at", "updated_at"]
+
+    def get_owner_phone(self, obj) -> str:
+        return obj.owner.phone if obj.owner else ""
 
 
 class TenantUserSerializer(serializers.ModelSerializer):

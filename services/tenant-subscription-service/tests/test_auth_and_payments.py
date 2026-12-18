@@ -9,7 +9,7 @@ from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APITestCase
 
-from apps.accounts.jwt_utils import decode_access_token
+from apps.accounts.jwt_utils import decode_access_token, issue_access_token
 from apps.accounts.models import OTPCode, User
 from apps.core.models import ActivityLog
 from apps.subscriptions.models import PaymentTransaction, Subscription, SubscriptionPlan
@@ -449,3 +449,41 @@ class DualAuthAndPaymentTests(APITestCase):
         sub_obj.refresh_from_db()
         self.assertGreater(sub_obj.ends_at, first_ends_at + timedelta(days=29))
         self.assertEqual(mock_publish.call_count, 2)
+
+    @patch("apps.events.publisher.event_publisher.publish")
+    def test_platform_admin_can_create_tenant_for_owner_phone(self, mock_publish):
+        admin_user = User.objects.create(
+            phone="09120000001",
+            full_name="مدیر کل",
+            is_platform_admin=True,
+        )
+        admin_token = issue_access_token(admin_user)
+
+        with self.captureOnCommitCallbacks(execute=True):
+            res = self.client.post(
+                "/api/tenants/",
+                data={
+                    "name": "کلینیک assigned",
+                    "slug": "assigned-clinic",
+                    "business_category": "clinic",
+                    "owner_phone": "09127776655",
+                },
+                format="json",
+                HTTP_AUTHORIZATION=f"Bearer {admin_token}",
+            )
+        self.assertEqual(res.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(res.json()["owner_phone"], "09127776655")
+
+        target_owner = User.objects.get(phone="09127776655")
+        self.assertFalse(target_owner.is_platform_admin)
+        self.assertEqual(str(target_owner.tenant_id), res.json()["id"])
+
+        owner_token = issue_access_token(target_owner)
+        my_res = self.client.get(
+            "/api/tenants/my/",
+            HTTP_AUTHORIZATION=f"Bearer {owner_token}",
+        )
+        self.assertEqual(my_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(my_res.json()["count"], 1)
+        self.assertEqual(my_res.json()["results"][0]["id"], res.json()["id"])
+

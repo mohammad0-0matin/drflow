@@ -12,6 +12,7 @@ from apps.accounts.jwt_utils import (
     get_optional_authenticated_user,
     issue_access_token,
 )
+from apps.accounts.models import User
 from apps.accounts.serializers import UserProfileSerializer
 from apps.core.context import get_current_correlation_id
 from apps.core.models import ActivityLog, record_activity
@@ -42,15 +43,25 @@ class TenantViewSet(viewsets.ModelViewSet):
             self.request, "correlation_id", get_current_correlation_id()
         )
         with transaction.atomic():
-            owner = (
-                auth_user
-                if auth_user is not None and not auth_user.is_platform_admin
-                else None
-            )
+            owner_phone = (request.data.get("owner_phone") or "").strip()
+            if auth_user is not None and auth_user.is_platform_admin:
+                if owner_phone:
+                    owner, _ = User.objects.get_or_create(
+                        phone=owner_phone,
+                        defaults={
+                            "full_name": f"مدیر {serializer.validated_data.get('name', '').strip()}".strip(),
+                            "is_platform_admin": False,
+                        },
+                    )
+                else:
+                    owner = None
+            else:
+                owner = auth_user
+
             tenant = serializer.save(owner=owner)
-            if auth_user is not None and not auth_user.is_platform_admin:
-                auth_user.tenant = tenant
-                auth_user.save(update_fields=["tenant", "updated_at"])
+            if owner is not None and owner.tenant_id is None:
+                owner.tenant = tenant
+                owner.save(update_fields=["tenant", "updated_at"])
 
             record_activity(
                 tenant_id=tenant.id,
@@ -63,7 +74,11 @@ class TenantViewSet(viewsets.ModelViewSet):
                 action="tenant.created",
                 description=f"سازمان «{tenant.name}» ایجاد شد.",
                 correlation_id=correlation_id,
-                metadata={"slug": tenant.slug, "locale": tenant.locale},
+                metadata={
+                    "slug": tenant.slug,
+                    "locale": tenant.locale,
+                    "owner_phone": owner.phone if owner else "",
+                },
             )
             payload = build_tenant_created_payload(tenant)
             transaction.on_commit(

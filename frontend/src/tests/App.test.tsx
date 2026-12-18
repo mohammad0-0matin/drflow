@@ -400,7 +400,7 @@ describe("DrFlow Unified Access RTL Frontend", () => {
     render(<App />);
 
     expect(
-      await screen.findByText(/وضعیت سلامت میکروسرویس‌ها و API Gateway/i)
+      await screen.findByText(/وضعیت سلامت سرویس‌های سامانه/i)
     ).toBeInTheDocument();
     expect(await screen.findByText("tenant-subscription-service")).toBeInTheDocument();
     expect(screen.getByText("retention-engine-service")).toBeInTheDocument();

@@ -63,6 +63,7 @@ export function PlatformAdminPage({ currentPath }: { currentPath: string }) {
   // Tenant form
   const [tenantName, setTenantName] = useState("");
   const [tenantSlug, setTenantSlug] = useState("");
+  const [ownerPhone, setOwnerPhone] = useState("");
   const [businessCategory, setBusinessCategory] = useState("clinic");
   const [requiresPrepayment, setRequiresPrepayment] = useState(false);
   const [prepaymentAmount, setPrepaymentAmount] = useState("0");
@@ -122,9 +123,11 @@ export function PlatformAdminPage({ currentPath }: { currentPath: string }) {
         business_category: businessCategory,
         requires_prepayment: requiresPrepayment,
         prepayment_amount: requiresPrepayment ? prepaymentAmount : "0",
+        owner_phone: ownerPhone.trim() || undefined,
       });
       setTenantName("");
       setTenantSlug("");
+      setOwnerPhone("");
       setFeedback(`سازمان «${created.name}» با موفقیت ایجاد شد.`);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "خطا در ایجاد سازمان");
@@ -173,13 +176,13 @@ export function PlatformAdminPage({ currentPath }: { currentPath: string }) {
           <div className="flex items-center gap-2">
             <Shield className="h-5 w-5 text-primary" />
             <h1 className="text-xl font-extrabold text-foreground">
-              پنل ادمین کل پلتفرم (`Platform Admin`)
+              پنل مدیریت کل پلتفرم
             </h1>
-            <Badge variant="primary">دسترسی انحصاری پلتفرم</Badge>
+            <Badge variant="primary">دسترسی انحصاری مدیریت</Badge>
           </div>
           <p className="mt-1 text-xs text-muted-foreground">
-            مدیریت مستأجرها، پلن‌های اشتراک، وضعیت سلامت میکروسرویس‌ها و لاگ‌های
-            تجمیعی API Gateway
+            مدیریت سازمان‌ها و کلینیک‌ها، پلن‌های اشتراک، وضعیت سلامت سامانه و
+            گزارش فعالیت‌ها
           </p>
         </div>
 
@@ -198,7 +201,7 @@ export function PlatformAdminPage({ currentPath }: { currentPath: string }) {
             onClick={() => navigate("/admin/health")}
           >
             <Server className="h-4 w-4" />
-            سلامت میکروسرویس‌ها
+            وضعیت سلامت سامانه
           </Button>
           <Button
             size="sm"
@@ -206,7 +209,7 @@ export function PlatformAdminPage({ currentPath }: { currentPath: string }) {
             onClick={() => navigate("/admin/logs")}
           >
             <Activity className="h-4 w-4" />
-            لاگ‌های سیستم و Gateway
+            گزارش فعالیت‌ها و رویدادها
           </Button>
         </div>
       </div>
@@ -233,7 +236,7 @@ export function PlatformAdminPage({ currentPath }: { currentPath: string }) {
                   تعریف سازمان / کلینیک جدید
                 </CardTitle>
                 <CardDescription>
-                  انتشار رویداد `tenant.created` روی RabbitMQ و ایجاد مستأجر مستقل
+                  ثبت سازمان جدید و اتصال آن به شماره موبایل مدیر کلینیک
                 </CardDescription>
               </CardHeader>
               <CardContent>
@@ -247,12 +250,18 @@ export function PlatformAdminPage({ currentPath }: { currentPath: string }) {
                     />
                     <Input
                       dir="ltr"
-                      placeholder="slug (mehr-clinic)"
+                      placeholder="نامک انگلیسی (mehr-clinic)"
                       value={tenantSlug}
                       onChange={(e) => setTenantSlug(e.target.value)}
                       required
                     />
                   </div>
+                  <Input
+                    dir="ltr"
+                    placeholder="شماره موبایل مالک/مدیر سازمان (مثلاً 09123456789)"
+                    value={ownerPhone}
+                    onChange={(e) => setOwnerPhone(e.target.value)}
+                  />
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <Select
                       value={businessCategory}
@@ -294,7 +303,7 @@ export function PlatformAdminPage({ currentPath }: { currentPath: string }) {
                   تعریف پلن اشتراک پلتفرم
                 </CardTitle>
                 <CardDescription>
-                  ایجاد پلن‌های جدید در `tenant-subscription-service` (`/api/plans/`)
+                  تعریف پلن‌های اشتراک جدید برای سازمان‌ها و کلینیک‌ها
                 </CardDescription>
               </CardHeader>
               <CardContent>
@@ -345,8 +354,7 @@ export function PlatformAdminPage({ currentPath }: { currentPath: string }) {
             <CardHeader>
               <CardTitle>فهرست کل سازمان‌های ثبت‌شده و کنترل اشتراک</CardTitle>
               <CardDescription>
-                انتخاب هر سازمان برای مشاهده یا تغییر وضعیت اشتراک (`activate` /
-                `suspend`)
+                انتخاب هر سازمان برای مشاهده، فعال‌سازی یا تعلیق وضعیت اشتراک
               </CardDescription>
             </CardHeader>
             <CardContent className="flex flex-col gap-4">
@@ -357,7 +365,7 @@ export function PlatformAdminPage({ currentPath }: { currentPath: string }) {
                       <th className="py-2">نام سازمان</th>
                       <th className="py-2">دسته‌بندی</th>
                       <th className="py-2">پیش‌پرداخت</th>
-                      <th className="py-2">شناسه (`tenant_id`)</th>
+                      <th className="py-2">شناسه سازمان</th>
                       <th className="py-2">عملیات</th>
                     </tr>
                   </thead>
@@ -487,11 +495,11 @@ export function PlatformAdminPage({ currentPath }: { currentPath: string }) {
             <div>
               <CardTitle className="flex items-center gap-2">
                 <Server className="h-5 w-5 text-primary" />
-                وضعیت سلامت میکروسرویس‌ها و API Gateway
+                وضعیت سلامت سرویس‌های سامانه
               </CardTitle>
               <CardDescription>
-                پایش مستقیم اندپوینت `/api/gateway/services-health/` (صرفاً قابل
-                مشاهده برای ادمین کل)
+                پایش لحظه‌ای وضعیت بخش‌های مختلف سامانه (صرفاً قابل مشاهده برای
+                مدیر کل)
               </CardDescription>
             </div>
             <Button

@@ -69,10 +69,10 @@ export function ActivityLogsPage() {
   }, [loadLogs]);
 
   const tabs: { id: LogSource; label: string }[] = [
-    { id: "gateway", label: "درگاه API Gateway" },
-    { id: "tenant", label: "سرویس مستأجر و اشتراک" },
-    { id: "retention", label: "سرویس موتور بازگشت" },
-    { id: "notification", label: "سرویس اعلان" },
+    { id: "gateway", label: "درگاه سامانه" },
+    { id: "tenant", label: "سازمان و اشتراک" },
+    { id: "retention", label: "نوبت‌دهی و بازگشت" },
+    { id: "notification", label: "ارسال پیامک و اعلان" },
   ];
 
   return (
@@ -80,15 +80,15 @@ export function ActivityLogsPage() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-extrabold text-foreground">
-            لاگ فعالیت‌ها و ردیابی رویدادها (`Activity Logs`)
+            گزارش فعالیت‌ها و ردیابی رویدادها
           </h1>
           <p className="text-sm text-muted-foreground">
-            مشاهده رخدادهای API Gateway و هر ۳ میکروسرویس همراه با `tenant_id`، `correlation_id` و `event_id`
+            مشاهده رخدادهای درگاه سامانه و بخش‌های مختلف به‌همراه کد رهگیری و شناسه رویداد
           </p>
         </div>
         <Button variant="outline" onClick={() => void loadLogs()} disabled={loading}>
           <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
-          بروزرسانی لاگ‌ها
+          بروزرسانی گزارش‌ها
         </Button>
       </div>
 
@@ -118,7 +118,7 @@ export function ActivityLogsPage() {
             {tabs.find((t) => t.id === source)?.label}
           </CardTitle>
           <CardDescription>
-            ردیابی سرتاسری درخواست‌های HTTP و رویدادهای غیرهمزمان RabbitMQ
+            ردیابی سرتاسری درخواست‌ها و رویدادهای ثبت‌شده در سامانه
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -127,11 +127,11 @@ export function ActivityLogsPage() {
               <table className="w-full text-right text-sm">
                 <thead>
                   <tr className="border-b border-border text-xs text-muted-foreground">
-                    <th className="py-2.5 pl-4 font-semibold">متد / مسیر</th>
-                    <th className="py-2.5 pl-4 font-semibold">سرویس مقصد</th>
+                    <th className="py-2.5 pl-4 font-semibold">عملیات</th>
+                    <th className="py-2.5 pl-4 font-semibold">بخش مقصد</th>
                     <th className="py-2.5 pl-4 font-semibold">وضعیت</th>
-                    <th className="py-2.5 pl-4 font-semibold">زمان (ms)</th>
-                    <th className="py-2.5 pl-4 font-semibold">Correlation ID</th>
+                    <th className="py-2.5 pl-4 font-semibold">زمان پاسخ (ms)</th>
+                    <th className="py-2.5 pl-4 font-semibold">کد رهگیری</th>
                     <th className="py-2.5 font-semibold">زمان ثبت</th>
                   </tr>
                 </thead>
@@ -139,7 +139,7 @@ export function ActivityLogsPage() {
                   {gatewayLogs.length === 0 ? (
                     <tr>
                       <td colSpan={6} className="py-4 text-center text-xs text-muted-foreground">
-                        لاگی در Gateway ثبت نشده است.
+                        هنوز گزارشی در درگاه سامانه ثبت نشده است.
                       </td>
                     </tr>
                   ) : (
@@ -175,7 +175,7 @@ export function ActivityLogsPage() {
             <div className="flex flex-col gap-3">
               {serviceLogs.length === 0 ? (
                 <p className="py-4 text-center text-xs text-muted-foreground">
-                  رکورد لاگ فعالیتی برای این سرویس یافت نشد.
+                  رکورد گزارشی برای این بخش یافت نشد.
                 </p>
               ) : (
                 serviceLogs.map((log) => (
@@ -194,8 +194,8 @@ export function ActivityLogsPage() {
                     </div>
                     <p className="text-foreground">{log.description}</p>
                     <div className="flex flex-wrap gap-4 font-mono text-[11px] text-muted-foreground">
-                      <span>CID: {log.correlation_id || "—"}</span>
-                      {log.event_id && <span>Event ID: {log.event_id}</span>}
+                      <span>کد رهگیری: {log.correlation_id || "—"}</span>
+                      {log.event_id && <span>شناسه رویداد: {log.event_id}</span>}
                     </div>
                   </div>
                 ))

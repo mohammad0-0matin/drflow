@@ -42,6 +42,7 @@ interface TenantContextValue {
     business_category?: string;
     requires_prepayment?: boolean;
     prepayment_amount?: string;
+    owner_phone?: string;
   }) => Promise<Tenant>;
   updateTenantSettings: (
     tenantId: string,
@@ -291,6 +292,7 @@ export function TenantProvider({ children }: { children: ReactNode }) {
       business_category?: string;
       requires_prepayment?: boolean;
       prepayment_amount?: string;
+      owner_phone?: string;
     }): Promise<Tenant> => {
       if (isDemoMode) {
         const created: Tenant = {
