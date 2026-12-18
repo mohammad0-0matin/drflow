@@ -5,7 +5,6 @@ import {
   LogIn,
   Smartphone,
   Sparkles,
-  UserPlus,
 } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import { useTenant } from "../../context/TenantContext";
@@ -307,25 +306,26 @@ export function AuthPage({ mode }: { mode: "login" | "register" }) {
             </div>
           )}
 
-          <div className="flex items-center justify-between border-t border-border pt-3 text-xs text-muted-foreground">
-            <span>
-              {mode === "login"
-                ? "حساب جدید می‌سازید؟"
-                : "قبلاً ثبت‌نام کرده‌اید؟"}
-            </span>
-            <button
-              type="button"
-              onClick={() =>
-                navigate(
-                  mode === "login" ? `/register${search}` : `/login${search}`
-                )
-              }
-              className="flex items-center gap-1 font-semibold text-primary hover:underline"
-            >
-              <UserPlus className="h-3.5 w-3.5" />
-              {mode === "login" ? "ثبت‌نام سریع" : "ورود به حساب"}
-            </button>
-          </div>
+          {authMethod === "password" && (
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3 text-xs text-muted-foreground">
+              <span>
+                برای ورود با رمز عبور باید از قبل حساب کاربری داشته باشید
+              </span>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  setAuthMethod("otp");
+                  setErrorMsg(null);
+                  setFeedback(null);
+                }}
+              >
+                <Smartphone className="h-3.5 w-3.5" />
+                ورود با OTP
+              </Button>
+            </div>
+          )}
         </CardContent>
       </Card>
 
