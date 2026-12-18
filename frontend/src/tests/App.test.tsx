@@ -677,4 +677,68 @@ describe("DrFlow Unified Access RTL Frontend", () => {
     const unsubInput = await screen.findByPlaceholderText(/کد اختصاصی لغو پیامک/i);
     expect(unsubInput).toHaveValue("UNSUBTEST99");
   });
+
+  it("shows onboarding guide automatically for a new user, allows skipping, and can be reopened", async () => {
+    localStorage.setItem("drflow_access_token", "guide-test-jwt");
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url.endsWith("/api/auth/me/")) {
+        return new Response(
+          JSON.stringify({
+            user: {
+              id: "user-guide-1",
+              phone: "09123334455",
+              full_name: "کاربر جدید",
+              is_platform_admin: false,
+              tenant_id: null,
+              tenant_name: "",
+              has_password: false,
+              is_active: true,
+              created_at: new Date().toISOString(),
+            },
+            subscription: null,
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      }
+      if (url.endsWith("/api/tenants/my/")) {
+        return new Response(JSON.stringify({ count: 0, results: [] }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      return new Response(JSON.stringify([]), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    });
+
+    window.history.pushState({}, "", "/");
+    render(<App />);
+
+    // Auto-opens for new user
+    expect(
+      await screen.findByText(/به سامانه هوشمند DrFlow خوش آمدید/i)
+    ).toBeInTheDocument();
+
+    // Can navigate to next step and then skip anytime
+    fireEvent.click(screen.getByRole("button", { name: /بعدی/i }));
+    expect(
+      await screen.findByText(/نوبت‌دهی آنلاین و پیگیری رزروها/i)
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /رد کردن راهنما/i }));
+    expect(
+      screen.queryByRole("dialog", { name: /نوبت‌دهی آنلاین/i })
+    ).not.toBeInTheDocument();
+    expect(localStorage.getItem("drflow_guide_dismissed_user-guide-1")).toBe(
+      "true"
+    );
+
+    // Can reopen anytime from header button
+    fireEvent.click(screen.getByRole("button", { name: /راهنمای سامانه/i }));
+    expect(
+      await screen.findByText(/به سامانه هوشمند DrFlow خوش آمدید/i)
+    ).toBeInTheDocument();
+  });
 });

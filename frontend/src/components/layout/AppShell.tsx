@@ -1,8 +1,9 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import {
   Building2,
   CalendarPlus,
   ClipboardList,
+  HelpCircle,
   Home,
   LogIn,
   LogOut,
@@ -22,6 +23,7 @@ import { translateLabel } from "../../lib/format";
 import { navigate } from "../../lib/router";
 import { Badge, statusBadgeVariant } from "../ui/Badge";
 import { Button } from "../ui/Button";
+import { OnboardingGuideModal } from "./OnboardingGuideModal";
 import { ProfileModal } from "./ProfileModal";
 
 interface AppShellProps {
@@ -33,6 +35,31 @@ export function AppShell({ currentPath, children }: AppShellProps) {
   const { theme, toggleTheme } = useTheme();
   const { user, isAuthenticated, logout } = useAuth();
   const [profileOpen, setProfileOpen] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(false);
+
+  useEffect(() => {
+    if (!user?.id) return;
+    try {
+      const dismissed = localStorage.getItem(`drflow_guide_dismissed_${user.id}`);
+      if (dismissed !== "true") {
+        setGuideOpen(true);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, [user?.id]);
+
+  function handleDismissGuide() {
+    setGuideOpen(false);
+    try {
+      const key = user?.id
+        ? `drflow_guide_dismissed_${user.id}`
+        : "drflow_guide_dismissed_guest";
+      localStorage.setItem(key, "true");
+    } catch {
+      // ignore storage errors
+    }
+  }
   const {
     activeTenant,
     activeSubscription,
@@ -215,6 +242,18 @@ export function AppShell({ currentPath, children }: AppShellProps) {
               <Button
                 variant="ghost"
                 size="sm"
+                onClick={() => setGuideOpen(true)}
+                aria-label="راهنمای سامانه"
+                title="راهنمای استفاده از سامانه"
+                className="px-2.5"
+              >
+                <HelpCircle className="h-4 w-4" />
+                <span className="hidden sm:inline">راهنما</span>
+              </Button>
+
+              <Button
+                variant="ghost"
+                size="sm"
                 onClick={toggleTheme}
                 aria-label="تغییر تم روشن یا تاریک"
                 className="px-2.5"
@@ -265,6 +304,7 @@ export function AppShell({ currentPath, children }: AppShellProps) {
       <main className="mx-auto w-full min-w-0 max-w-[1440px] px-4 py-8 sm:px-6">{children}</main>
 
       <ProfileModal open={profileOpen} onClose={() => setProfileOpen(false)} />
+      <OnboardingGuideModal open={guideOpen} onDismiss={handleDismissGuide} />
     </div>
   );
 }
