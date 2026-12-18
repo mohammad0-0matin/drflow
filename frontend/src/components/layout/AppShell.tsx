@@ -20,10 +20,14 @@ import { useAuth } from "../../context/AuthContext";
 import { useTenant } from "../../context/TenantContext";
 import { useTheme } from "../../context/ThemeContext";
 import { translateLabel } from "../../lib/format";
+import {
+  hasSeenProductTour,
+  markProductTourSeen,
+  startProductTour,
+} from "../../lib/productTour";
 import { navigate } from "../../lib/router";
 import { Badge, statusBadgeVariant } from "../ui/Badge";
 import { Button } from "../ui/Button";
-import { OnboardingGuideModal } from "./OnboardingGuideModal";
 import { ProfileModal } from "./ProfileModal";
 
 interface AppShellProps {
@@ -35,30 +39,26 @@ export function AppShell({ currentPath, children }: AppShellProps) {
   const { theme, toggleTheme } = useTheme();
   const { user, isAuthenticated, logout } = useAuth();
   const [profileOpen, setProfileOpen] = useState(false);
-  const [guideOpen, setGuideOpen] = useState(false);
 
   useEffect(() => {
     if (!user?.id) return;
-    try {
-      const dismissed = localStorage.getItem(`drflow_guide_dismissed_${user.id}`);
-      if (dismissed !== "true") {
-        setGuideOpen(true);
-      }
-    } catch {
-      // ignore storage errors
-    }
+    if (hasSeenProductTour(user.id)) return;
+    let tourInstance: ReturnType<typeof startProductTour> = null;
+    const timer = window.setTimeout(() => {
+      tourInstance = startProductTour({
+        onComplete: () => markProductTourSeen(user.id),
+      });
+    }, 150);
+    return () => {
+      window.clearTimeout(timer);
+      tourInstance?.destroy();
+    };
   }, [user?.id]);
 
-  function handleDismissGuide() {
-    setGuideOpen(false);
-    try {
-      const key = user?.id
-        ? `drflow_guide_dismissed_${user.id}`
-        : "drflow_guide_dismissed_guest";
-      localStorage.setItem(key, "true");
-    } catch {
-      // ignore storage errors
-    }
+  function handleStartTour() {
+    startProductTour({
+      onComplete: () => markProductTourSeen(user?.id),
+    });
   }
   const {
     activeTenant,
@@ -140,6 +140,7 @@ export function AppShell({ currentPath, children }: AppShellProps) {
                 variant={currentPath.startsWith("/panel") ? "primary" : "ghost"}
                 onClick={() => navigate("/panel")}
                 className="whitespace-nowrap"
+                data-tour="nav-panel"
               >
                 <Building2 className="h-4 w-4" />
                 {hasClinic || isPlatformAdmin ? "پنل کلینیک" : "ثبت کلینیک"}
@@ -151,6 +152,7 @@ export function AppShell({ currentPath, children }: AppShellProps) {
               variant={currentPath.startsWith("/book") ? "primary" : "ghost"}
               onClick={() => navigate("/book")}
               className="whitespace-nowrap"
+              data-tour="nav-book"
             >
               <CalendarPlus className="h-4 w-4" />
               رزرو نوبت
@@ -164,6 +166,7 @@ export function AppShell({ currentPath, children }: AppShellProps) {
                 }
                 onClick={() => navigate("/my-bookings")}
                 className="whitespace-nowrap"
+                data-tour="nav-my-bookings"
               >
                 <ClipboardList className="h-4 w-4" />
                 رزروهای من
@@ -187,6 +190,7 @@ export function AppShell({ currentPath, children }: AppShellProps) {
               }
               onClick={() => navigate("/unsubscribe")}
               className="whitespace-nowrap"
+              data-tour="nav-unsubscribe"
             >
               <UserX className="h-4 w-4" />
               لغو دریافت پیامک
@@ -225,6 +229,7 @@ export function AppShell({ currentPath, children }: AppShellProps) {
                   onClick={() => setProfileOpen(true)}
                   className="flex items-center gap-2 rounded-lg border-l border-border px-2 py-1 text-right transition-colors hover:bg-muted"
                   title="پروفایل من و تنظیم رمز عبور"
+                  data-tour="header-profile"
                 >
                   <User className="h-4 w-4 text-primary shrink-0" />
                   <span className="hidden whitespace-nowrap text-sm font-bold text-foreground sm:inline">
@@ -242,13 +247,14 @@ export function AppShell({ currentPath, children }: AppShellProps) {
               <Button
                 variant="ghost"
                 size="sm"
-                onClick={() => setGuideOpen(true)}
-                aria-label="راهنمای سامانه"
-                title="راهنمای استفاده از سامانه"
+                onClick={handleStartTour}
+                aria-label="تور راهنما"
+                title="شروع تور تعاملی راهنمای سامانه"
                 className="px-2.5"
+                data-tour="header-tour-btn"
               >
                 <HelpCircle className="h-4 w-4" />
-                <span className="hidden sm:inline">راهنما</span>
+                <span className="hidden sm:inline">تور راهنما</span>
               </Button>
 
               <Button
@@ -304,7 +310,6 @@ export function AppShell({ currentPath, children }: AppShellProps) {
       <main className="mx-auto w-full min-w-0 max-w-[1440px] px-4 py-8 sm:px-6">{children}</main>
 
       <ProfileModal open={profileOpen} onClose={() => setProfileOpen(false)} />
-      <OnboardingGuideModal open={guideOpen} onDismiss={handleDismissGuide} />
     </div>
   );
 }

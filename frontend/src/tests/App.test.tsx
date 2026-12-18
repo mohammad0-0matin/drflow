@@ -678,7 +678,7 @@ describe("DrFlow Unified Access RTL Frontend", () => {
     expect(unsubInput).toHaveValue("UNSUBTEST99");
   });
 
-  it("shows onboarding guide automatically for a new user, allows skipping, and can be reopened", async () => {
+  it("shows interactive driver.js product tour automatically for a new user, allows closing, and can be reopened", async () => {
     localStorage.setItem("drflow_access_token", "guide-test-jwt");
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
       const url = typeof input === "string" ? input : input.toString();
@@ -716,29 +716,29 @@ describe("DrFlow Unified Access RTL Frontend", () => {
     window.history.pushState({}, "", "/");
     render(<App />);
 
-    // Auto-opens for new user
+    // Auto-starts driver.js tour for new user
     expect(
-      await screen.findByText(/به سامانه هوشمند DrFlow خوش آمدید/i)
+      await screen.findByText(/پنل مدیریت کلینیک/i)
     ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "بعدی" })).toBeInTheDocument();
+    expect(screen.getByText("1 از 5")).toBeInTheDocument();
 
-    // Can navigate to next step and then skip anytime
-    fireEvent.click(screen.getByRole("button", { name: /بعدی/i }));
-    expect(
-      await screen.findByText(/نوبت‌دهی آنلاین و پیگیری رزروها/i)
-    ).toBeInTheDocument();
+    // Close/skip anytime via driver close button
+    const closeBtn = document.querySelector(
+      ".driver-popover-close-btn"
+    ) as HTMLButtonElement | null;
+    expect(closeBtn).not.toBeNull();
+    fireEvent.click(closeBtn!);
 
-    fireEvent.click(screen.getByRole("button", { name: /رد کردن راهنما/i }));
-    expect(
-      screen.queryByRole("dialog", { name: /نوبت‌دهی آنلاین/i })
-    ).not.toBeInTheDocument();
     expect(localStorage.getItem("drflow_guide_dismissed_user-guide-1")).toBe(
       "true"
     );
+    expect(document.querySelector(".driver-popover")).toBeNull();
 
-    // Can reopen anytime from header button
-    fireEvent.click(screen.getByRole("button", { name: /راهنمای سامانه/i }));
+    // Can reopen anytime from header "تور راهنما" button
+    fireEvent.click(screen.getByRole("button", { name: /تور راهنما/i }));
     expect(
-      await screen.findByText(/به سامانه هوشمند DrFlow خوش آمدید/i)
+      await screen.findByText(/پنل مدیریت کلینیک/i)
     ).toBeInTheDocument();
   });
 });

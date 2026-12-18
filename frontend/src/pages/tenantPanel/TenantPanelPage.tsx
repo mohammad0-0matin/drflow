@@ -480,7 +480,7 @@ export function TenantPanelPage({ currentPath }: { currentPath: string }) {
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2" data-tour="panel-clinic-selector">
             {tenants.length > 0 && (
               <div className="flex items-center gap-2">
                 <span className="text-xs text-muted-foreground">کلینیک فعال:</span>
@@ -548,6 +548,7 @@ export function TenantPanelPage({ currentPath }: { currentPath: string }) {
             size="sm"
             variant={activeTab === "overview" ? "primary" : "outline"}
             onClick={() => navigate("/panel")}
+            data-tour="panel-tab-overview"
           >
             <LayoutDashboard className="h-4 w-4" />
             داشبورد و اشتراک
@@ -556,6 +557,7 @@ export function TenantPanelPage({ currentPath }: { currentPath: string }) {
             size="sm"
             variant={activeTab === "appointments" ? "primary" : "outline"}
             onClick={() => navigate("/panel/appointments")}
+            data-tour="panel-tab-appointments"
           >
             <ClipboardCheck className="h-4 w-4" />
             نوبت‌های رزروشده
@@ -564,6 +566,7 @@ export function TenantPanelPage({ currentPath }: { currentPath: string }) {
             size="sm"
             variant={activeTab === "services" ? "primary" : "outline"}
             onClick={() => navigate("/panel/services")}
+            data-tour="panel-tab-services"
           >
             <Settings className="h-4 w-4" />
             خدمات و پیش‌پرداخت
@@ -572,6 +575,7 @@ export function TenantPanelPage({ currentPath }: { currentPath: string }) {
             size="sm"
             variant={activeTab === "retention" ? "primary" : "outline"}
             onClick={() => navigate("/panel/retention")}
+            data-tour="panel-tab-retention"
           >
             <CalendarClock className="h-4 w-4" />
             مشتریان و یادآورها
@@ -580,6 +584,7 @@ export function TenantPanelPage({ currentPath }: { currentPath: string }) {
             size="sm"
             variant={activeTab === "campaigns" ? "primary" : "outline"}
             onClick={() => navigate("/panel/campaigns")}
+            data-tour="panel-tab-campaigns"
           >
             <Megaphone className="h-4 w-4" />
             کمپین‌های تخفیف
@@ -588,6 +593,7 @@ export function TenantPanelPage({ currentPath }: { currentPath: string }) {
             size="sm"
             variant={activeTab === "notifications" ? "primary" : "outline"}
             onClick={() => navigate("/panel/notifications")}
+            data-tour="panel-tab-notifications"
           >
             <Bell className="h-4 w-4" />
             اعلان‌های سازمان
@@ -641,7 +647,7 @@ export function TenantPanelPage({ currentPath }: { currentPath: string }) {
                 </CardContent>
               </Card>
 
-              <Card>
+              <Card data-tour="panel-main-action">
                 <CardHeader className="pb-2">
                   <CardDescription>وضعیت اشتراک فعلی</CardDescription>
                   <CardTitle className="text-lg font-bold">
