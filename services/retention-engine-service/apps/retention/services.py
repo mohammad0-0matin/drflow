@@ -274,7 +274,12 @@ def confirm_followup_by_token(
     with transaction.atomic():
         schedule = (
             FollowUpSchedule.unscoped.select_for_update()
-            .select_related("patient", "rule")
+            .select_related(
+                "patient",
+                "rule",
+                "source_appointment",
+                "source_appointment__service",
+            )
             .filter(token_code=normalized_token)
             .first()
         )
@@ -293,6 +298,26 @@ def confirm_followup_by_token(
         ):
             raise AlreadyConvertedError("بازگشت مربوط به این یادآور قبلاً ثبت شده است.")
 
+        resolved_revenue = Decimal(str(revenue_amount or 0))
+        if resolved_revenue <= 0:
+            if (
+                schedule.source_appointment is not None
+                and schedule.source_appointment.service is not None
+            ):
+                resolved_revenue = schedule.source_appointment.service.price
+            else:
+                last_appt = (
+                    Appointment.unscoped.filter(
+                        tenant_id=schedule.tenant_id,
+                        patient_phone=schedule.patient.phone,
+                    )
+                    .select_related("service")
+                    .order_by("-scheduled_at")
+                    .first()
+                )
+                if last_appt is not None and last_appt.service is not None:
+                    resolved_revenue = last_appt.service.price
+
         resolved_cost = (
             cost_amount if cost_amount is not None else schedule.rule.estimated_cost
         )
@@ -304,7 +329,7 @@ def confirm_followup_by_token(
             tenant_id=schedule.tenant_id,
             schedule=schedule,
             patient=schedule.patient,
-            revenue_amount=revenue_amount,
+            revenue_amount=resolved_revenue,
             cost_amount=resolved_cost,
             notes=notes,
         )

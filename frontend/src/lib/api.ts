@@ -619,7 +619,7 @@ export const gatewayApi = {
     ),
   confirmPublicFollowUp: (
     tokenCode: string,
-    body: { revenue_amount: string; notes?: string }
+    body: { revenue_amount?: string; notes?: string }
   ) =>
     gatewayFetch<{ detail: string; conversion: unknown }>(
       `/api/public/followups/${encodeURIComponent(tokenCode.trim())}/confirm/`,

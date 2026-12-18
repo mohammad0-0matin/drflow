@@ -28,7 +28,6 @@ export function FollowUpPortalPage({ initialToken = "" }: FollowUpPortalPageProp
   const [tokenInput, setTokenInput] = useState(initialToken);
   const [detail, setDetail] = useState<PublicFollowUpDetail | null>(null);
   const [notes, setNotes] = useState("");
-  const [revenue, setRevenue] = useState("850000");
   const [loading, setLoading] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -110,7 +109,6 @@ export function FollowUpPortalPage({ initialToken = "" }: FollowUpPortalPageProp
         setFeedback("درخواست بازگشت شما در حالت دمو با موفقیت ثبت و به کلینیک اعلام شد.");
       } else {
         const res = await gatewayApi.confirmPublicFollowUp(detail.token_code, {
-          revenue_amount: revenue || "0",
           notes: notes.trim(),
         });
         setDetail({ ...detail, status: "converted", converted: true });
@@ -222,20 +220,11 @@ export function FollowUpPortalPage({ initialToken = "" }: FollowUpPortalPageProp
               </div>
             ) : (
               <form onSubmit={handleConfirmReturn} className="flex flex-col gap-3">
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <Input
-                    type="number"
-                    min={0}
-                    placeholder="برآورد ارزش مراجعه (تومان)"
-                    value={revenue}
-                    onChange={(e) => setRevenue(e.target.value)}
-                  />
-                  <Input
-                    placeholder="یادداشت یا ساعت پیشنهادی مراجعه"
-                    value={notes}
-                    onChange={(e) => setNotes(e.target.value)}
-                  />
-                </div>
+                <Input
+                  placeholder="یادداشت یا ساعت پیشنهادی مراجعه (اختیاری)"
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                />
                 <Button type="submit" disabled={loading}>
                   <CheckCircle2 className="h-4 w-4" />
                   تایید و ثبت درخواست بازگشت

@@ -334,3 +334,44 @@ class AppointmentAndNoShowFlowTests(TestCase):
         self.assertEqual(list_res.status_code, 200)
         self.assertEqual(list_res.json()["count"], 1)
         self.assertEqual(list_res.json()["results"][0]["patient_name"], "مراجع حضوری")
+
+    def test_confirm_without_revenue_auto_uses_last_service_price(self):
+        service = Service.unscoped.create(
+            tenant_id=self.tenant_id,
+            title="ایمپلنت",
+            duration_minutes=60,
+            price=Decimal("4500000.00"),
+            default_followup_days=30,
+            is_active=True,
+        )
+        appt = Appointment.unscoped.create(
+            tenant_id=self.tenant_id,
+            patient_phone="09127771234",
+            patient_name="نگار احمدی",
+            service=service,
+            scheduled_at=timezone.now(),
+            prepayment_paid=True,
+            prepayment_amount=Decimal("250000"),
+        )
+        with patch("apps.retention.services.publish_event"), self.captureOnCommitCallbacks(execute=True):
+            status_resp = self.client.post(
+                f"/api/appointments/{appt.id}/status/",
+                {"status": "no_show"},
+                format="json",
+                **self.headers,
+            )
+        self.assertEqual(status_resp.status_code, 200)
+        token_code = status_resp.json()["followup_schedule"]["token_code"]
+
+        # Patient confirms without sending revenue_amount -> backend derives 4,500,000 from service price
+        with patch("apps.retention.services.publish_event"), self.captureOnCommitCallbacks(execute=True):
+            confirm_resp = self.client.post(
+                f"/api/public/followups/{token_code}/confirm/",
+                {"notes": "فردا ساعت ۱۰ میام"},
+                format="json",
+            )
+        self.assertEqual(confirm_resp.status_code, 201, confirm_resp.content)
+        self.assertEqual(
+            Decimal(confirm_resp.json()["conversion"]["revenue_amount"]),
+            Decimal("4500000.00"),
+        )
