@@ -9,6 +9,7 @@ import {
   Coins,
   CreditCard,
   LayoutDashboard,
+  Megaphone,
   Plus,
   Settings,
   TrendingUp,
@@ -26,6 +27,7 @@ import {
 import { navigate } from "../../lib/router";
 import type { Appointment, ROIMetrics, ServiceItem, SubscriptionPlan } from "../../lib/types";
 import { WeeklyAppointmentsView } from "../../components/appointments/WeeklyAppointmentsView";
+import { BroadcastCampaignsTab } from "../../components/campaigns/BroadcastCampaignsTab";
 import { FakePaymentModal } from "../../components/payments/FakePaymentModal";
 import { Badge, statusBadgeVariant } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
@@ -42,7 +44,13 @@ import { DashboardSkeleton } from "../../components/ui/Skeleton";
 import { NotificationsPage } from "../admin/NotificationsPage";
 import { RetentionPage } from "../admin/RetentionPage";
 
-type PanelTab = "overview" | "appointments" | "services" | "retention" | "notifications";
+type PanelTab =
+  | "overview"
+  | "appointments"
+  | "services"
+  | "retention"
+  | "campaigns"
+  | "notifications";
 
 export function TenantPanelPage({ currentPath }: { currentPath: string }) {
   const activeTab: PanelTab = currentPath.startsWith("/panel/appointments")
@@ -51,9 +59,11 @@ export function TenantPanelPage({ currentPath }: { currentPath: string }) {
       ? "services"
       : currentPath.startsWith("/panel/retention")
         ? "retention"
-        : currentPath.startsWith("/panel/notifications")
-          ? "notifications"
-          : "overview";
+        : currentPath.startsWith("/panel/campaigns")
+          ? "campaigns"
+          : currentPath.startsWith("/panel/notifications")
+            ? "notifications"
+            : "overview";
 
   const { user, refreshMe } = useAuth();
   const {
@@ -568,6 +578,14 @@ export function TenantPanelPage({ currentPath }: { currentPath: string }) {
           </Button>
           <Button
             size="sm"
+            variant={activeTab === "campaigns" ? "primary" : "outline"}
+            onClick={() => navigate("/panel/campaigns")}
+          >
+            <Megaphone className="h-4 w-4" />
+            کمپین‌های تخفیف
+          </Button>
+          <Button
+            size="sm"
             variant={activeTab === "notifications" ? "primary" : "outline"}
             onClick={() => navigate("/panel/notifications")}
           >
@@ -921,7 +939,15 @@ export function TenantPanelPage({ currentPath }: { currentPath: string }) {
         />
       )}
 
-      {/* TAB 5: Tenant Notifications */}
+      {/* TAB 5: Broadcast Discount Campaigns */}
+      {activeTab === "campaigns" && activeTenantId && (
+        <BroadcastCampaignsTab
+          tenantId={activeTenantId}
+          tenantName={activeTenant?.name}
+        />
+      )}
+
+      {/* TAB 6: Tenant Notifications */}
       {activeTab === "notifications" && <NotificationsPage />}
 
       {/* Fake Payment Modal for Subscription Purchase/Renewal */}

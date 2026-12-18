@@ -242,3 +242,80 @@ class NotificationEventConsumerTests(TestCase):
         with self.assertRaises(InvalidEventError):
             process_incoming_event({"event_id": "bad", "event_type": "x"})
         self.assertEqual(ProcessedEvent.objects.count(), 0)
+
+    @patch("apps.events.publisher.event_publisher.publish")
+    def test_campaign_broadcast_due_dispatches_and_is_idempotent(self, mock_publish):
+        event_id = uuid.uuid4()
+        event = {
+            "event_id": str(event_id),
+            "event_type": "campaign.broadcast_due",
+            "event_version": "1.0",
+            "tenant_id": str(self.tenant_id),
+            "correlation_id": str(uuid.uuid4()),
+            "timestamp": "2026-12-18T12:00:00Z",
+            "producer": "retention-engine-service",
+            "payload": {
+                "campaign_id": str(uuid.uuid4()),
+                "patient_id": str(uuid.uuid4()),
+                "patient_name": "سارا محمدی",
+                "recipient_phone": "+989121234567",
+                "channel": "sms",
+                "discount_percent": 20,
+                "discount_code": "FLASH20",
+                "expires_at": "2026-12-25T12:00:00Z",
+                "message_body": "سارا عزیز، ۲۰٪ تخفیف با کد FLASH20",
+            },
+        }
+
+        with self.captureOnCommitCallbacks(execute=True):
+            res1 = process_incoming_event(event)
+        self.assertEqual(res1["status"], "processed")
+        self.assertEqual(MessageDispatch.objects.for_tenant(self.tenant_id).count(), 1)
+        dispatch = MessageDispatch.objects.for_tenant(self.tenant_id).first()
+        self.assertEqual(dispatch.template_code, "campaign_broadcast")
+        self.assertEqual(dispatch.status, MessageDispatch.Status.SENT)
+        self.assertIn("FLASH20", dispatch.rendered_body)
+        self.assertIn("لغو پیامک", dispatch.rendered_body)
+        self.assertEqual(DeliveryLog.objects.for_tenant(self.tenant_id).count(), 1)
+        mock_publish.assert_called_once()
+
+        # Duplicate event_id must be ignored idempotently
+        with self.captureOnCommitCallbacks(execute=True):
+            res2 = process_incoming_event(event)
+        self.assertEqual(res2["status"], "duplicate")
+        self.assertEqual(MessageDispatch.objects.for_tenant(self.tenant_id).count(), 1)
+
+    @patch("apps.events.publisher.event_publisher.publish")
+    def test_campaign_broadcast_due_blocks_opted_out_recipient(self, mock_publish):
+        NotificationPreference.objects.create(
+            tenant_id=self.tenant_id,
+            recipient_phone="+989129998877",
+            opted_out=True,
+        )
+        event = {
+            "event_id": str(uuid.uuid4()),
+            "event_type": "campaign.broadcast_due",
+            "event_version": "1.0",
+            "tenant_id": str(self.tenant_id),
+            "correlation_id": str(uuid.uuid4()),
+            "timestamp": "2026-12-18T12:00:00Z",
+            "producer": "retention-engine-service",
+            "payload": {
+                "campaign_id": str(uuid.uuid4()),
+                "patient_id": str(uuid.uuid4()),
+                "patient_name": "کاربر لغو کرده",
+                "recipient_phone": "+989129998877",
+                "channel": "sms",
+                "discount_percent": 20,
+                "discount_code": "FLASH20",
+                "expires_at": "2026-12-25T12:00:00Z",
+                "message_body": "پیام تخفیف",
+            },
+        }
+        with self.captureOnCommitCallbacks(execute=True):
+            res = process_incoming_event(event)
+        self.assertEqual(res["status"], "processed")
+        dispatch = MessageDispatch.objects.for_tenant(self.tenant_id).first()
+        self.assertEqual(dispatch.status, MessageDispatch.Status.BLOCKED)
+        mock_publish.assert_not_called()
+

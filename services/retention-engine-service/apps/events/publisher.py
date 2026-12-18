@@ -20,12 +20,14 @@ class RabbitMQEventPublisher:
         tenant_id,
         payload: dict,
         correlation_id=None,
+        event_id=None,
     ) -> dict | None:
         envelope = build_event_envelope(
             event_type=event_type,
             tenant_id=tenant_id,
             payload=payload,
             correlation_id=correlation_id,
+            event_id=event_id,
         )
 
         if not getattr(settings, "EVENT_PUBLISHER_ENABLED", True):
@@ -86,10 +88,13 @@ class RabbitMQEventPublisher:
 event_publisher = RabbitMQEventPublisher()
 
 
-def publish_event(*, event_type: str, tenant_id, payload: dict, correlation_id=None):
+def publish_event(
+    *, event_type: str, tenant_id, payload: dict, correlation_id=None, event_id=None
+):
     return event_publisher.publish(
         event_type=event_type,
         tenant_id=tenant_id,
         payload=payload,
         correlation_id=correlation_id,
+        event_id=event_id,
     )

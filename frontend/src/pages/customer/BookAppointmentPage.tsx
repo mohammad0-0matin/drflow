@@ -50,6 +50,7 @@ export function BookAppointmentPage() {
     return tomorrow.toISOString().slice(0, 16);
   });
   const [notes, setNotes] = useState("");
+  const [discountCode, setDiscountCode] = useState("");
 
   const [loadingClinics, setLoadingClinics] = useState(true);
   const [loadingServices, setLoadingServices] = useState(false);
@@ -194,6 +195,7 @@ export function BookAppointmentPage() {
         patient_name: patientName.trim(),
         prepayment_paid: prepaymentPaid,
         payment_ref: paymentRef,
+        discount_code: discountCode.trim().toUpperCase() || undefined,
         notes,
       });
       setBookedAppt(appt);
@@ -490,6 +492,18 @@ export function BookAppointmentPage() {
                     value={scheduledAt}
                     onChange={(e) => setScheduledAt(e.target.value)}
                     required
+                  />
+                </div>
+
+                <div className="flex flex-col gap-1.5">
+                  <label className="text-xs font-semibold text-foreground">
+                    کد تخفیف (اختیاری)
+                  </label>
+                  <Input
+                    dir="ltr"
+                    placeholder="مثلاً FLASH20"
+                    value={discountCode}
+                    onChange={(e) => setDiscountCode(e.target.value.toUpperCase())}
                   />
                 </div>
 

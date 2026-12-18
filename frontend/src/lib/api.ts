@@ -2,6 +2,8 @@ import type {
   Appointment,
   AuthMeResponse,
   AuthUser,
+  BroadcastCampaign,
+  CampaignAudiencePreview,
   FollowUpSchedule,
   GatewayActivityLog,
   MessageDispatch,
@@ -584,6 +586,33 @@ export const gatewayApi = {
     ).then(unwrapResults);
   },
 
+  listCampaigns: (tenantId: string) =>
+    gatewayFetch<BroadcastCampaign[] | Paginated<BroadcastCampaign>>(
+      "/api/campaigns/",
+      { tenantId }
+    ).then(unwrapResults),
+  getCampaignAudiencePreview: (tenantId: string) =>
+    gatewayFetch<CampaignAudiencePreview>(
+      "/api/campaigns/audience-preview/",
+      { tenantId }
+    ),
+  createCampaign: (
+    tenantId: string,
+    body: {
+      title: string;
+      discount_percent: number;
+      discount_code?: string;
+      message_template: string;
+      duration_days?: number;
+      expires_at?: string;
+    }
+  ) =>
+    gatewayFetch<BroadcastCampaign>("/api/campaigns/", {
+      method: "POST",
+      tenantId,
+      body,
+    }),
+
   // Customer Booking & Public User Endpoints
   listPublicTenants: () =>
     gatewayFetch<{ count: number; results: PublicTenant[] }>(
@@ -601,6 +630,7 @@ export const gatewayApi = {
     patient_name: string;
     prepayment_paid: boolean;
     payment_ref?: string;
+    discount_code?: string;
     notes?: string;
   }) =>
     gatewayFetch<Appointment>("/api/appointments/book/", {

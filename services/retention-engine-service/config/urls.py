@@ -8,6 +8,7 @@ from apps.core.views import ActivityLogViewSet, HealthCheckView
 from apps.retention.views import (
     AppointmentBookView,
     AppointmentViewSet,
+    BroadcastCampaignViewSet,
     FollowUpScheduleViewSet,
     MyAppointmentsView,
     PatientViewSet,
@@ -27,6 +28,7 @@ router.register(r"retention-rules", RetentionRuleViewSet, basename="retention-ru
 router.register(r"schedules", FollowUpScheduleViewSet, basename="followup-schedule")
 router.register(r"services", ServiceViewSet, basename="service")
 router.register(r"appointments", AppointmentViewSet, basename="appointment")
+router.register(r"campaigns", BroadcastCampaignViewSet, basename="campaign")
 router.register(r"activity-logs", ActivityLogViewSet, basename="activity-log")
 
 urlpatterns = [

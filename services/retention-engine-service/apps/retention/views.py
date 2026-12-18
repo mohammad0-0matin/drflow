@@ -1,6 +1,7 @@
 """DRF ViewSets and APIViews for retention-engine-service."""
 
-from django.db import transaction
+from django.db import IntegrityError, transaction
+from django.db.models import Count
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied, ValidationError
@@ -12,6 +13,7 @@ from apps.core.models import ActivityLog, TenantSnapshot, record_activity
 from apps.core.permissions import RequireValidTenant
 from apps.retention.models import (
     Appointment,
+    BroadcastCampaign,
     FollowUpSchedule,
     Patient,
     RetentionRule,
@@ -21,6 +23,8 @@ from apps.retention.serializers import (
     AppointmentBookSerializer,
     AppointmentSerializer,
     AppointmentStatusUpdateSerializer,
+    BroadcastCampaignCreateSerializer,
+    BroadcastCampaignSerializer,
     FollowUpScheduleSerializer,
     PatientSerializer,
     PublicFollowUpConfirmSerializer,
@@ -37,6 +41,8 @@ from apps.retention.services import (
     book_appointment,
     compute_tenant_roi,
     confirm_followup_by_token,
+    create_and_send_broadcast_campaign,
+    get_campaign_audience_preview,
     mark_schedule_dropped,
     process_due_schedules,
     register_visit_schedules,
@@ -433,6 +439,7 @@ class AppointmentViewSet(_TenantMutationMixin, viewsets.ReadOnlyModelViewSet):
                 scheduled_at=data["scheduled_at"],
                 prepayment_paid=data.get("prepayment_paid", False),
                 payment_ref=data.get("payment_ref", "MANUAL-ADMIN"),
+                discount_code=data.get("discount_code", ""),
                 notes=data.get("notes", ""),
                 skip_prepayment_check=True,
                 correlation_id=getattr(request, "correlation_id", None),
@@ -525,6 +532,7 @@ class AppointmentBookView(APIView):
                 scheduled_at=data["scheduled_at"],
                 prepayment_paid=data.get("prepayment_paid", False),
                 payment_ref=data.get("payment_ref", ""),
+                discount_code=data.get("discount_code", ""),
                 notes=data.get("notes", ""),
                 correlation_id=getattr(request, "correlation_id", None),
             )
@@ -603,3 +611,71 @@ class PublicTenantServicesView(APIView):
             {"count": qs.count(), "results": ServiceSerializer(qs, many=True).data},
             status=status.HTTP_200_OK,
         )
+
+
+class BroadcastCampaignViewSet(viewsets.GenericViewSet):
+    """Tenant-isolated broadcast discount campaign management & audience preview."""
+
+    serializer_class = BroadcastCampaignSerializer
+    permission_classes = [RequireValidTenant]
+
+    def get_queryset(self):
+        return BroadcastCampaign.objects.for_tenant(self.request.tenant_id)
+
+    def list(self, request):
+        campaigns = list(self.get_queryset())
+        codes = [c.discount_code for c in campaigns if c.discount_code]
+        counts_by_code: dict[str, int] = {}
+        if codes:
+            rows = (
+                Appointment.objects.for_tenant(request.tenant_id)
+                .filter(discount_code__in=codes)
+                .exclude(status=Appointment.Status.CANCELLED)
+                .values("discount_code")
+                .annotate(total=Count("id"))
+            )
+            counts_by_code = {r["discount_code"]: r["total"] for r in rows}
+
+        for campaign in campaigns:
+            campaign.bookings_count = counts_by_code.get(campaign.discount_code, 0)
+
+        serializer = self.get_serializer(campaigns, many=True)
+        return Response(
+            {"count": len(campaigns), "results": serializer.data},
+            status=status.HTTP_200_OK,
+        )
+
+    def create(self, request):
+        serializer = BroadcastCampaignCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+
+        try:
+            campaign = create_and_send_broadcast_campaign(
+                tenant_id=request.tenant_id,
+                title=data["title"],
+                discount_percent=data["discount_percent"],
+                discount_code=data.get("discount_code", ""),
+                message_template=data["message_template"],
+                expires_at=data.get("expires_at"),
+                duration_days=data.get("duration_days", 7),
+                correlation_id=getattr(request, "correlation_id", None),
+            )
+        except SubscriptionInactiveError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_403_FORBIDDEN)
+        except IntegrityError:
+            return Response(
+                {"detail": "این کد تخفیف قبلاً در کمپین‌های سازمان استفاده شده است."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        campaign.bookings_count = 0
+        return Response(
+            self.get_serializer(campaign).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+    @action(detail=False, methods=["get"], url_path="audience-preview")
+    def audience_preview(self, request):
+        preview = get_campaign_audience_preview(request.tenant_id)
+        return Response(preview, status=status.HTTP_200_OK)

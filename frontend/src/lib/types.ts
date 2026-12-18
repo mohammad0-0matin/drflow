@@ -280,9 +280,35 @@ export interface Appointment {
   prepayment_paid: boolean;
   prepayment_amount: string;
   payment_ref: string;
+  discount_code?: string;
   notes: string;
   created_at: string;
   updated_at: string;
+}
+
+export interface BroadcastCampaign {
+  id: string;
+  tenant_id: string;
+  title: string;
+  discount_percent: number;
+  discount_code: string;
+  message_template: string;
+  expires_at: string;
+  status: "draft" | "sent" | "completed";
+  target_count: number;
+  excluded_opted_out_count: number;
+  bookings_count: number;
+  sent_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CampaignAudiencePreview {
+  total_customers: number;
+  active_customers: number;
+  opted_out_customers: number;
+  recent_campaign_warning: boolean;
+  last_campaign_sent_at: string | null;
 }
 
 export interface PublicTenant {

@@ -9,6 +9,7 @@ from django.db import IntegrityError, transaction
 
 from apps.core.models import ActivityLog, TenantSnapshot, record_activity
 from apps.events.contracts import (
+    CAMPAIGN_BROADCAST_DUE,
     RETENTION_REMINDER_DUE,
     SUBSCRIPTION_ACTIVATED,
     SUBSCRIPTION_SUSPENDED,
@@ -25,6 +26,7 @@ CONSUMED_ROUTING_KEYS = (
     SUBSCRIPTION_ACTIVATED,
     SUBSCRIPTION_SUSPENDED,
     RETENTION_REMINDER_DUE,
+    CAMPAIGN_BROADCAST_DUE,
 )
 
 
@@ -84,6 +86,7 @@ def process_incoming_event(event: dict) -> dict:
             SUBSCRIPTION_ACTIVATED: _handle_subscription_activated,
             SUBSCRIPTION_SUSPENDED: _handle_subscription_suspended,
             RETENTION_REMINDER_DUE: _handle_retention_reminder_due,
+            CAMPAIGN_BROADCAST_DUE: _handle_campaign_broadcast_due,
         }
         handler = handlers.get(event_type)
         if handler is not None:
@@ -215,6 +218,41 @@ def _handle_retention_reminder_due(
         recipient_email=payload.get("recipient_email") or "",
         channel=channel,
         template_code=template_code,
+        payload_json=payload,
+        rendered_body=rendered_body,
+        status=MessageDispatch.Status.QUEUED,
+    )
+    execute_dispatch(dispatch, correlation_id=correlation_id)
+
+
+def _handle_campaign_broadcast_due(
+    *, tenant_id: uuid.UUID, event_id: uuid.UUID, correlation_id, payload: dict
+) -> None:
+    customer_id = None
+    if payload.get("patient_id"):
+        try:
+            customer_id = uuid.UUID(str(payload["patient_id"]))
+        except ValueError:
+            customer_id = None
+
+    channel = payload.get("channel") or MessageDispatch.Channel.SMS
+    if channel not in {c for c, _ in MessageDispatch.Channel.choices}:
+        channel = MessageDispatch.Channel.SMS
+
+    rendered_body = (payload.get("message_body") or "").strip()
+    if not rendered_body:
+        discount_code = payload.get("discount_code") or ""
+        discount_percent = payload.get("discount_percent") or ""
+        rendered_body = f"تخفیف ویژه {discount_percent}% کلینیک با کد {discount_code}"
+
+    dispatch = MessageDispatch.unscoped.create(
+        tenant_id=tenant_id,
+        recall_task_id=None,
+        customer_id=customer_id,
+        recipient_phone=payload.get("recipient_phone") or "",
+        recipient_email=payload.get("recipient_email") or "",
+        channel=channel,
+        template_code="campaign_broadcast",
         payload_json=payload,
         rendered_body=rendered_body,
         status=MessageDispatch.Status.QUEUED,

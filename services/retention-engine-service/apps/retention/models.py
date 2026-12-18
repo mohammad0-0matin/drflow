@@ -128,6 +128,7 @@ class Appointment(TenantScopedModel):
     prepayment_paid = models.BooleanField(default=False)
     prepayment_amount = models.DecimalField(max_digits=14, decimal_places=2, default=0)
     payment_ref = models.CharField(max_length=120, blank=True, default="")
+    discount_code = models.CharField(max_length=64, blank=True, default="", db_index=True)
     notes = models.TextField(blank=True, default="")
 
     class Meta:
@@ -258,3 +259,53 @@ class ReturnConversion(TenantScopedModel):
 
     def __str__(self) -> str:
         return f"Conversion<{self.schedule_id}> revenue={self.revenue_amount}"
+
+
+class BroadcastCampaign(TenantScopedModel):
+    """Broadcast SMS discount campaign targeting all active (non-opted-out) customers of a tenant."""
+
+    class Status(models.TextChoices):
+        DRAFT = "draft", "پیش‌نویس"
+        SENT = "sent", "ارسال‌شده"
+        COMPLETED = "completed", "تکمیل‌شده"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    title = models.CharField(max_length=255)
+    discount_percent = models.PositiveIntegerField()
+    discount_code = models.CharField(max_length=64, db_index=True)
+    message_template = models.TextField()
+    expires_at = models.DateTimeField(db_index=True)
+    status = models.CharField(
+        max_length=20,
+        choices=Status.choices,
+        default=Status.SENT,
+        db_index=True,
+    )
+    target_count = models.PositiveIntegerField(default=0)
+    excluded_opted_out_count = models.PositiveIntegerField(default=0)
+    sent_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "broadcast_campaigns"
+        ordering = ["-created_at"]
+        indexes = [
+            models.Index(fields=["tenant_id", "-created_at"]),
+            models.Index(fields=["tenant_id", "discount_code"]),
+        ]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["tenant_id", "discount_code"],
+                name="uniq_campaign_discount_code_per_tenant",
+            ),
+        ]
+
+    def save(self, *args, **kwargs):
+        if not self.discount_code:
+            suffix = secrets.token_hex(2).upper()
+            self.discount_code = f"FLASH{self.discount_percent}{suffix}"
+        else:
+            self.discount_code = self.discount_code.strip().upper()
+        super().save(*args, **kwargs)
+
+    def __str__(self) -> str:
+        return f"BroadcastCampaign<{self.tenant_id}> {self.title} ({self.discount_code})"

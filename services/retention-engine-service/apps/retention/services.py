@@ -11,14 +11,17 @@ from apps.core.context import get_current_correlation_id
 from apps.core.models import ActivityLog, TenantSnapshot, record_activity
 from apps.core.permissions import is_subscription_operational
 from apps.events.contracts import (
+    CAMPAIGN_BROADCAST_DUE,
     RETENTION_CONVERSION_RECORDED,
     RETENTION_REMINDER_DUE,
+    build_campaign_broadcast_due_payload,
     build_conversion_recorded_payload,
     build_reminder_due_payload,
 )
 from apps.events.publisher import publish_event
 from apps.retention.models import (
     Appointment,
+    BroadcastCampaign,
     FollowUpSchedule,
     Patient,
     RetentionRule,
@@ -419,6 +422,7 @@ def book_appointment(
     scheduled_at,
     prepayment_paid: bool = False,
     payment_ref: str = "",
+    discount_code: str = "",
     notes: str = "",
     skip_prepayment_check: bool = False,
     correlation_id=None,
@@ -442,6 +446,7 @@ def book_appointment(
             prepay_amount = snap.prepayment_amount
 
     resolved_corr = correlation_id or get_current_correlation_id() or uuid.uuid4()
+    normalized_discount = (discount_code or "").strip().upper()
 
     with transaction.atomic():
         Patient.unscoped.get_or_create(
@@ -459,6 +464,7 @@ def book_appointment(
             prepayment_paid=prepayment_paid,
             prepayment_amount=prepay_amount,
             payment_ref=payment_ref,
+            discount_code=normalized_discount,
             notes=notes,
         )
         record_activity(
@@ -626,3 +632,140 @@ def mark_schedule_dropped(
             metadata={"schedule_id": str(schedule.id), "token_code": schedule.token_code},
         )
     return schedule
+
+
+def get_campaign_audience_preview(tenant_id) -> dict:
+    """Return audience counts and 7-day recent campaign warning for a tenant."""
+    now = timezone.now()
+    patients_qs = Patient.objects.for_tenant(tenant_id)
+    total_customers = patients_qs.count()
+    active_customers = patients_qs.filter(opted_out=False).count()
+    opted_out_customers = total_customers - active_customers
+
+    recent_campaign = (
+        BroadcastCampaign.objects.for_tenant(tenant_id)
+        .filter(sent_at__gte=now - timedelta(days=7))
+        .order_by("-sent_at")
+        .first()
+    )
+    return {
+        "total_customers": total_customers,
+        "active_customers": active_customers,
+        "opted_out_customers": opted_out_customers,
+        "recent_campaign_warning": recent_campaign is not None,
+        "last_campaign_sent_at": (
+            recent_campaign.sent_at.isoformat() if recent_campaign and recent_campaign.sent_at else None
+        ),
+    }
+
+
+def _render_campaign_message(
+    *, template: str, patient: Patient, campaign: BroadcastCampaign, clinic_name: str
+) -> str:
+    body = (template or "").strip()
+    replacements = {
+        "{patient_name}": patient.full_name,
+        "{clinic_name}": clinic_name or "کلینیک",
+        "{discount_percent}": str(campaign.discount_percent),
+        "{discount_code}": campaign.discount_code,
+    }
+    for key, val in replacements.items():
+        body = body.replace(key, val)
+    if campaign.discount_code not in body:
+        body = f"{body}\nکد تخفیف: {campaign.discount_code}"
+    return body
+
+
+def create_and_send_broadcast_campaign(
+    *,
+    tenant_id,
+    title: str,
+    discount_percent: int,
+    message_template: str,
+    discount_code: str = "",
+    expires_at=None,
+    duration_days: int = 7,
+    correlation_id=None,
+) -> BroadcastCampaign:
+    """Create a BroadcastCampaign and publish campaign.broadcast_due for all active (non-opted-out) patients."""
+    operational, reason = is_subscription_operational(tenant_id)
+    if not operational:
+        raise SubscriptionInactiveError(reason)
+
+    resolved_corr = correlation_id or get_current_correlation_id() or uuid.uuid4()
+    now = timezone.now()
+    resolved_expires = expires_at or (now + timedelta(days=duration_days))
+
+    snap = TenantSnapshot.objects.filter(tenant_id=tenant_id).first()
+    clinic_name = snap.tenant_name if snap else "کلینیک"
+
+    with transaction.atomic():
+        all_patients = list(Patient.objects.for_tenant(tenant_id).order_by("created_at"))
+        active_patients = [p for p in all_patients if not p.opted_out]
+        excluded_count = len(all_patients) - len(active_patients)
+
+        campaign = BroadcastCampaign(
+            tenant_id=tenant_id,
+            title=title.strip(),
+            discount_percent=discount_percent,
+            discount_code=(discount_code or "").strip().upper(),
+            message_template=message_template.strip(),
+            expires_at=resolved_expires,
+            status=BroadcastCampaign.Status.SENT,
+            target_count=len(active_patients),
+            excluded_opted_out_count=excluded_count,
+            sent_at=now,
+        )
+        campaign.save()
+
+        events_to_publish: list[tuple[uuid.UUID, dict]] = []
+        for patient in active_patients:
+            idem_key = f"campaign:{campaign.id}:patient:{patient.id}"
+            deterministic_event_id = uuid.uuid5(uuid.NAMESPACE_URL, idem_key)
+            body = _render_campaign_message(
+                template=campaign.message_template,
+                patient=patient,
+                campaign=campaign,
+                clinic_name=clinic_name,
+            )
+            payload = build_campaign_broadcast_due_payload(
+                campaign=campaign,
+                patient=patient,
+                message_body=body,
+                idempotency_key=idem_key,
+            )
+            events_to_publish.append((deterministic_event_id, payload))
+
+        if events_to_publish:
+            t_id = campaign.tenant_id
+
+            def _publish_campaign_events():
+                for evt_id, payload in events_to_publish:
+                    publish_event(
+                        event_type=CAMPAIGN_BROADCAST_DUE,
+                        tenant_id=t_id,
+                        payload=payload,
+                        correlation_id=resolved_corr,
+                        event_id=evt_id,
+                    )
+
+            transaction.on_commit(_publish_campaign_events)
+
+        record_activity(
+            tenant_id=campaign.tenant_id,
+            actor_type=ActivityLog.ActorType.USER,
+            action="campaign.broadcast_sent",
+            description=(
+                f"کمپین تخفیف «{campaign.title}» ({campaign.discount_percent}٪، کد {campaign.discount_code}) "
+                f"برای {campaign.target_count} مشتری فعال ارسال شد."
+            ),
+            correlation_id=resolved_corr,
+            metadata={
+                "campaign_id": str(campaign.id),
+                "discount_code": campaign.discount_code,
+                "discount_percent": campaign.discount_percent,
+                "target_count": campaign.target_count,
+                "excluded_opted_out_count": campaign.excluded_opted_out_count,
+            },
+        )
+    return campaign

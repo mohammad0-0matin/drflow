@@ -11,6 +11,7 @@ EVENT_VERSION = "1.0"
 # Published events
 RETENTION_REMINDER_DUE = "retention.reminder_due"
 RETENTION_CONVERSION_RECORDED = "retention.conversion_recorded"
+CAMPAIGN_BROADCAST_DUE = "campaign.broadcast_due"
 
 # Consumed events
 TENANT_CREATED = "tenant.created"
@@ -90,4 +91,27 @@ def build_conversion_recorded_payload(conversion) -> dict:
         "revenue_amount": str(conversion.revenue_amount),
         "cost_amount": str(conversion.cost_amount),
         "converted_at": _utc_iso(conversion.converted_at),
+    }
+
+
+def build_campaign_broadcast_due_payload(
+    *,
+    campaign,
+    patient,
+    message_body: str,
+    idempotency_key: str,
+) -> dict:
+    """Build payload for campaign.broadcast_due event."""
+    return {
+        "idempotency_key": idempotency_key,
+        "campaign_id": str(campaign.id),
+        "patient_id": str(patient.id),
+        "patient_name": patient.full_name,
+        "recipient_phone": patient.phone,
+        "recipient_email": patient.email,
+        "channel": "sms",
+        "discount_percent": campaign.discount_percent,
+        "discount_code": campaign.discount_code,
+        "expires_at": _utc_iso(campaign.expires_at),
+        "message_body": message_body,
     }

@@ -5,6 +5,7 @@ from rest_framework import serializers
 
 from apps.retention.models import (
     Appointment,
+    BroadcastCampaign,
     FollowUpSchedule,
     Patient,
     RetentionRule,
@@ -88,6 +89,7 @@ class AppointmentSerializer(serializers.ModelSerializer):
             "prepayment_paid",
             "prepayment_amount",
             "payment_ref",
+            "discount_code",
             "notes",
             "created_at",
             "updated_at",
@@ -110,6 +112,7 @@ class AppointmentBookSerializer(serializers.Serializer):
     patient_name = serializers.CharField(max_length=255)
     prepayment_paid = serializers.BooleanField(required=False, default=False)
     payment_ref = serializers.CharField(max_length=120, required=False, allow_blank=True, default="")
+    discount_code = serializers.CharField(max_length=64, required=False, allow_blank=True, default="")
     notes = serializers.CharField(required=False, allow_blank=True, default="")
 
 
@@ -215,3 +218,40 @@ class PublicFollowUpConfirmSerializer(serializers.Serializer):
         min_value=Decimal("0"),
     )
     notes = serializers.CharField(required=False, allow_blank=True, default="")
+
+
+class BroadcastCampaignSerializer(serializers.ModelSerializer):
+    bookings_count = serializers.IntegerField(read_only=True, default=0)
+
+    class Meta:
+        model = BroadcastCampaign
+        fields = [
+            "id",
+            "tenant_id",
+            "title",
+            "discount_percent",
+            "discount_code",
+            "message_template",
+            "expires_at",
+            "status",
+            "target_count",
+            "excluded_opted_out_count",
+            "bookings_count",
+            "sent_at",
+            "created_at",
+            "updated_at",
+        ]
+        read_only_fields = fields
+
+
+class BroadcastCampaignCreateSerializer(serializers.Serializer):
+    title = serializers.CharField(max_length=255)
+    discount_percent = serializers.IntegerField(min_value=1, max_value=90)
+    discount_code = serializers.CharField(
+        max_length=64, required=False, allow_blank=True, default=""
+    )
+    message_template = serializers.CharField()
+    expires_at = serializers.DateTimeField(required=False, allow_null=True)
+    duration_days = serializers.IntegerField(
+        required=False, min_value=1, max_value=90, default=7
+    )

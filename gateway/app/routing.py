@@ -158,6 +158,7 @@ def resolve_route(
         or normalized.startswith("/api/analytics")
         or normalized.startswith("/api/services")
         or normalized.startswith("/api/appointments")
+        or normalized.startswith("/api/campaigns")
     ):
         return RouteMatch(
             service_name="retention-engine-service",

@@ -18,6 +18,7 @@ TENANT_CREATED = "tenant.created"
 SUBSCRIPTION_ACTIVATED = "subscription.activated"
 SUBSCRIPTION_SUSPENDED = "subscription.suspended"
 RETENTION_REMINDER_DUE = "retention.reminder_due"
+CAMPAIGN_BROADCAST_DUE = "campaign.broadcast_due"
 
 
 def _utc_iso(dt: datetime | None = None) -> str:
